@@ -4,6 +4,7 @@ export type Box = Pt & { w: number; h: number }
 export type Chamber = Box & {
   floor?: number
   encounter?: string
+  areaAt?: number
   hazardAt?: number
   label: string
   links: number[]
@@ -22,17 +23,20 @@ export type Chamber = Box & {
 }
 export type Item = {
   id: number
-  name: string
-  slot: string
+  itemId: string
+  slot: 'staff' | 'robe' | 'ring' | 'scroll'
   tier: number
   value: number
   mods: Values
   code?: string
 }
 export type Body = Pt & {
+  afterimage?: Pt & { end: number }
+  duel?: { cd: Values; next: number; burst: number; recovered: number; phoenix?: boolean }
   traits?: string[]
   traitAt?: number
   marker?: string
+  echoes?: { code: string; origin: Pt; target: Pt }[]
   lastSpell?: string
   history?: (Pt & { hp: number; at: number })[]
   model?: string
@@ -49,6 +53,8 @@ export type Body = Pt & {
   meter: Values
   armor: { hp: number; rates: Values; element?: string }[]
   until: number
+  releaseAt?: number
+  windup?: number
   job?: { code: string; a: Art; at: number; target: Pt }
   cycle?: number
   elite?: boolean
@@ -77,7 +83,7 @@ export type Pulse = Pt & {
   targets: (Pt & { flow?: number })[]
 }
 export type Hit = Pt & {
-  projectile?: '熔岩弹' | '碎冰岩弹'
+  projectile?: 'lavaBolt' | 'iceRockBolt'
   id: string
   n: number
   element: string
@@ -96,6 +102,7 @@ export type Effect = Pt & {
   offset?: number
   root?: number
   imbue?: string
+  ghost?: Pt
   secondary?: boolean
   only?: string
   exclude?: string
@@ -105,6 +112,8 @@ export type Effect = Pt & {
   lines: Pt[]
 }
 export interface RoomState {
+  paused?: number
+  reveal?: { victory?: Pt; boss: string; start: number; elapsed: number; length: number; preview: boolean }
   host: string
   mode: 'wait' | 'play' | 'win' | 'lost'
   training?: { region: number; targets: { id: string; ready: number; model: number }[] }
@@ -128,6 +137,7 @@ export interface RoomState {
   weather?: { kind: string; end: number; next: number }
 }
 export interface Actions {
+  preview: number
   start: null | 'training'
   leaveTraining: null
   halt: null
@@ -136,7 +146,7 @@ export interface Actions {
   cast: Pt & { code: string }
   release: null
   hand: string
-  item: { op: string; id: number }
+  item: { op: import('./ids').ItemAction; id: number }
 }
 export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y)
 export const dir = (a: Pt, b: Pt) => Math.atan2(b.y - a.y, b.x - a.x)
@@ -151,28 +161,25 @@ export const living = (s: RoomState) => Object.values(s.party).filter((p) => p.o
 
 export const floors = [
   {
-    name: '腐化森林',
+    id: 'corruptedForest',
     size: 6,
     shops: [2, 5],
     elites: [4],
-    region: 0,
-    bosses: ['古树之心', '狂角兽王', '孢母女王'],
+    bosses: ['ancientTreeHeart', 'hornKing', 'sporeQueen'],
   },
   {
-    name: '沉没遗迹',
+    id: 'sunkenRuins',
     size: 9,
     shops: [2, 5, 8],
     elites: [3, 7],
-    region: 1,
-    bosses: ['深海吞噬者', '镜湖双生', '潮汐典狱长'],
+    bosses: ['deepDevourer', 'mirrorTwins', 'tideWarden'],
   },
   {
-    name: '日轮神殿',
+    id: 'sunTemple',
     size: 7,
     shops: [3, 6],
     elites: [2, 5],
-    region: 4,
-    bosses: ['太阳熔炉', '星界编织者', '井底之王'],
+    bosses: ['solarFurnace', 'starWeaver', 'wellKing', 'darkWizard'],
   },
 ]
 export const hasVendor = (s: RoomState, i: number) =>

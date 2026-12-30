@@ -5,13 +5,13 @@ const amber = '#ffae36',
   cyan = '#65ffea',
   purple = '#b37aff'
 export const ritualColor: Record<string, string> = {
-  减半: '#ff7132',
-  均衡: cyan,
-  湮灭: '#ff3441',
-  场: '#ff9947',
+  halve: '#ff7132',
+  balance: cyan,
+  annihilate: '#ff3441',
+  field: '#ff9947',
 }
 export function duration(form: string) {
-  return form === '减半' ? 1.45 : form === '均衡' ? 1.86 : form === '湮灭' ? 1.26 : 0.72
+  return form === 'halve' ? 1.45 : form === 'balance' ? 1.86 : form === 'annihilate' ? 1.26 : 0.72
 }
 // Tapered strips follow the path rather than stretching a single sprite.
 function arc(
@@ -55,7 +55,7 @@ export function gather(p: Place, form: string, k: number, t: number) {
   const r = 46 + (1 - k) * 64
   for (let i = 0; i < 6; i++) {
     const angle = t * 1.5 + (i * tau) / 6
-    arc(p, i % 2 ? (form === '均衡' ? amber : light) : c, r, 6, angle, 0.84, 2 + 3 * k)
+    arc(p, i % 2 ? (form === 'balance' ? amber : light) : c, r, 6, angle, 0.84, 2 + 3 * k)
     p('gem', c, Math.sin(angle) * r, 7, Math.cos(angle) * r, 4, 4, 9, angle, 0, 0, 'fire')
   }
   for (let i = 0; i < 16; i++) {
@@ -145,17 +145,17 @@ function collapse(p: Place, k: number) {
 
 export function scrollRelease(a: Studio, g: Ground, v: Pulse, k: number, visible: (q: Pt) => boolean) {
   const p = a.local(v.x, g(v), v.y)
-  if (v.form === '湮灭') {
+  if (v.form === 'annihilate') {
     const target = v.targets[0]
     if (target) collapse(a.local(target.x, g(target) + 59, target.y, .67 + k * .48), k)
     else for (let i = 0; i < 4; i++) arc(p, '#ae91c0', v.r * (1 + .25 * k), 6, i * 1.57, 1.13, 3 * (1 - k))
     return
   }
-  if (v.form === '减半') nova(p, k)
+  if (v.form === 'halve') nova(p, k)
   for (const target of v.targets) {
     if (!target.flow || !visible(target)) continue
     const q = a.local(target.x, g(target), target.y)
-    if (v.form === '均衡') {
+    if (v.form === 'balance') {
       const gain = target.flow > 0
       const u = clamp((k - (gain ? .44 : .04)) / .55)
       const w = Math.sin(Math.PI * u)

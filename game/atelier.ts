@@ -149,6 +149,15 @@ const paints = {
 type Paint = keyof typeof paints
 const obj = new T.Object3D(),
   tint = new T.Color()
+const palette = new Map<string, T.Color>()
+function color(c: string) {
+  let value = palette.get(c)
+  if (!value) {
+    value = new T.Color(c)
+    if (palette.size < 1024) palette.set(c, value)
+  }
+  return value
+}
 const coats = {
   base: paints,
   wet: { stone: surface(false, 'wet'), metal: surface(true, 'wet') },
@@ -156,6 +165,7 @@ const coats = {
   frozen: { stone: surface(false, 'frozen'), metal: surface(true, 'frozen') },
 }
 export class Studio {
+  constructor(private readonly dynamic = false) {}
   coat: Coat = 'base'
   group = new T.Group()
   batches = new Map<string, T.InstancedMesh>()
@@ -184,7 +194,9 @@ export class Studio {
       const next = new T.InstancedMesh(shapes[shape], material, m ? m.count * 2 : 64)
       next.count = 0
       next.castShadow = next.receiveShadow = paint === 'stone' || paint === 'metal'
-      next.frustumCulled = false
+      next.frustumCulled = !this.dynamic
+      next.matrixAutoUpdate = false
+      if (this.dynamic) next.instanceMatrix.setUsage(T.DynamicDrawUsage)
       next.renderOrder = paint === 'shade' ? 1 : paint === 'aura' ? 3 : paint === 'pool' ? 2 : 0
       if (m) {
         next.count = m.count
@@ -198,23 +210,36 @@ export class Studio {
       this.batches.set(key, next)
       m = next
     }
-    obj.position.set(x, y, z)
-    obj.rotation.set(pitch, turn, roll, 'YXZ')
-    obj.scale.set(w, h, d)
-    obj.updateMatrix()
+    if (turn === 0 && roll === 0 && pitch === 0) {
+      obj.matrix.makeScale(w, h, d).setPosition(x, y, z)
+    } else {
+      obj.position.set(x, y, z)
+      obj.rotation.set(pitch, turn, roll, 'YXZ')
+      obj.scale.set(w, h, d)
+      obj.updateMatrix()
+    }
     m.setMatrixAt(m.count, obj.matrix)
-    m.setColorAt(m.count++, tint.set(c))
+    m.setColorAt(m.count++, color(c))
   }
   flush() {
     for (const m of this.batches.values()) {
       m.visible = !!m.count
-      if (m.count)
-        for (const a of [m.instanceMatrix, m.instanceColor!]) {
-          a.clearUpdateRanges()
-          a.addUpdateRange(0, m.count * a.itemSize)
-          a.needsUpdate = true
-        }
+      if (!m.count) continue
+      if (!this.dynamic) {
+        // Immutable batches share these bounds across camera and shadow passes.
+        m.computeBoundingSphere()
+        continue
+      }
+      const colors = m.instanceColor!
+      if (!colors.version) colors.setUsage(T.DynamicDrawUsage)
+      this.upload(m.instanceMatrix, m.count)
+      this.upload(colors, m.count)
     }
+  }
+  private upload(a: T.InstancedBufferAttribute, count: number) {
+    a.clearUpdateRanges()
+    a.addUpdateRange(0, count * a.itemSize)
+    a.needsUpdate = true
   }
   dispose() {
     for (const m of this.batches.values()) m.dispose()

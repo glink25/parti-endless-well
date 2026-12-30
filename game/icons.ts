@@ -1,3 +1,5 @@
+import { recipeName } from './names'
+import { escapeHtml } from './i18n'
 import { keys } from './magic'
 import { colors } from './spells'
 const glyphs = [
@@ -10,14 +12,14 @@ const glyphs = [
   'M16 3Q20 7 27 7V15Q26 24 16 29Q6 24 5 15V7Q12 7 16 3ZM16 10 20 16 16 22 12 16Z',
 ]
 const paths: Record<string, string> = {
-  杖: 'M4 28 19 13M14 5 17 14 26 17 29 4Z M22 7 25 10 21 12Z M10 17 15 22',
-  戒: 'M8 9 12 4H20L24 9 16 16Z M11 12A9 9 0 1 0 21 12M13 16A5 5 0 1 0 19 16',
-  袍: 'M12 4 4 9 2 18 8 20 11 14 7 28H25L21 14 24 20 30 18 28 9 20 4 16 11Z M10 18H22M16 11V27',
-  卷: 'M6 5H24Q31 5 28 11H23V8 24Q23 28 19 28H6Q1 28 3 22H18Q21 22 19 28M6 5V22M10 11H19M10 16H16',
-  币: 'M16 2A14 14 0 1 0 16 30A14 14 0 1 0 16 2M16 7 23 16 16 25 9 16Z',
-  书: 'M16 8Q10 4 3 6V25Q11 23 16 27 21 23 29 25V6Q22 4 16 8V27M7 11 12 12M7 16 12 17M20 12 25 11',
-  包: 'M11 7V4H21V7M5 13Q5 7 11 7H21Q27 7 27 13V27H5ZM5 13 16 18 27 13M13 17V21H19V17',
-  铺: 'M4 14 7 4H25L29 14Q25 20 21 14Q16 20 12 14Q8 20 4 14ZM7 17V27H25V17M13 27V20H19V27',
+  staff: 'M4 28 19 13M14 5 17 14 26 17 29 4Z M22 7 25 10 21 12Z M10 17 15 22',
+  ring: 'M8 9 12 4H20L24 9 16 16Z M11 12A9 9 0 1 0 21 12M13 16A5 5 0 1 0 19 16',
+  robe: 'M12 4 4 9 2 18 8 20 11 14 7 28H25L21 14 24 20 30 18 28 9 20 4 16 11Z M10 18H22M16 11V27',
+  scroll: 'M6 5H24Q31 5 28 11H23V8 24Q23 28 19 28H6Q1 28 3 22H18Q21 22 19 28M6 5V22M10 11H19M10 16H16',
+  coin: 'M16 2A14 14 0 1 0 16 30A14 14 0 1 0 16 2M16 7 23 16 16 25 9 16Z',
+  book: 'M16 8Q10 4 3 6V25Q11 23 16 27 21 23 29 25V6Q22 4 16 8V27M7 11 12 12M7 16 12 17M20 12 25 11',
+  bag: 'M11 7V4H21V7M5 13Q5 7 11 7H21Q27 7 27 13V27H5ZM5 13 16 18 27 13M13 17V21H19V17',
+  shop: 'M4 14 7 4H25L29 14Q25 20 21 14Q16 20 12 14Q8 20 4 14ZM7 17V27H25V17M13 27V20H19V27',
 }
 const glints = [
   'M8 10 15 5 20 10',
@@ -30,7 +32,7 @@ const glints = [
 ]
 export function icon(key: string) {
   const i = keys.indexOf(key),
-    c = colors[key] ?? (key === '币' ? '#ffd16f' : 'currentColor')
+    c = colors[key] ?? (key === 'coin' ? '#ffd16f' : 'currentColor')
   if (i < 0 && !paths[key]) return ''
   return (
     '<svg aria-hidden="true" class="icon" style="color:' +
@@ -43,4 +45,4 @@ export function icon(key: string) {
   )
 }
 export const formula = (code: string) =>
-  '<span class="formula" aria-label="' + code + '">' + [...code].map(icon).join('') + '</span>'
+  '<span class="formula" aria-label="' + escapeHtml(recipeName(code)) + '">' + [...code].map(icon).join('') + '</span>'

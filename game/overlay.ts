@@ -1,38 +1,15 @@
+import { catalog, t as translate } from './i18n'
+import { itemName, recipeName } from './names'
 import { bestiary, monsterName } from './bestiary'
 import { descent, hasVendor, vendorRoom, vendor } from './shared'
 import type { RoomState, Mage, Pt, Hit } from './shared'
 import type { Vault } from './world'
-const statusNames: Record<string, string> = {
-  地佑: '地佑',
-  涅槃: '涅槃',
-  化身: '化身',
-  反射: '反射',
-  水泡: '水泡',
-  冰棺: '冰棺',
-  链接: '链接',
-  荆棘: '荆棘',
-  浮空: '浮空',
-  失衡: '失衡',
-  冻链: '冻链',
-  断链: '断链',
-  折射: '反射射线',
-  吸收: '反弹飞弹',
-  破甲: '破甲',
-  结界: '结界',
-  缓流: '缓流',
-  水: '潮湿',
-  火: '燃烧',
-  冰: '寒冷',
-  冻: '冻结',
-  雷: '带电',
-  速: '加速',
-  庇: '庇护',
-  举盾: '举盾',
-  防火: '防火',
-  防冰: '防冰',
-  防水: '防水',
-  防雷: '防雷',
-}
+const statusNames: Record<string, string> = catalog.status.flags satisfies Record<
+  import('./ids').StatusId,
+  string
+>
+const traitNames: Record<string, string> = catalog.status.traits
+const rescueLabel = translate('hud.overlay.rescue', { recipe: recipeName('TLT') })
 export const floats: (Hit & { n: number; end: number })[] = []
 export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Mage, w: number, h: number) {
   const t = performance.now()
@@ -48,8 +25,9 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
     c.fillText(text, q.x, q.y)
   }
   const room = s.rooms[s.current]!
-  if (room.label === '首领' && room.done && s.level < 2) label(v.project(descent(room), 110), '下井')
-  const chiefs = s.units.filter((u) => u.kind === '首领' && u.hp)
+  if (room.label === 'boss' && room.done && s.level < 2)
+    label(v.project(descent(room), 110), translate('hud.overlay.descend'))
+  const chiefs = s.units.filter((u) => u.kind === 'boss' && u.hp)
   const main = chiefs[0]
   if (main) {
     const width = Math.min(300, w * 0.56),
@@ -57,43 +35,59 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
       y = h < 500 ? 83 : w <= 440 ? 194 : w <= 760 ? 182 : 99
     const name = main.model!
     const extra =
-      name === '太阳熔炉'
-        ? '　热量 ' + (main.meter.热 ?? 0)
-        : name === '古树之心'
-          ? '　根须 ' + s.units.filter((u) => u.kind === '生命树' && u.hp).length
-          : ''
-    label({ x: w / 2, y: y - 6 }, name + extra + '　失衡 ' + Math.round(main.meter.失衡 ?? 0), '#ffe7a8')
+      name === 'darkWizard'
+        ? main.hp / main.max <= 0.3
+          ? translate('hud.overlay.forbidden')
+          : main.hp / main.max <= 0.65
+            ? translate('hud.overlay.counter')
+            : translate('hud.overlay.probe')
+        : name === 'solarFurnace'
+          ? translate('hud.overlay.heat', { value: main.meter.heat ?? 0 })
+          : name === 'ancientTreeHeart'
+            ? translate('hud.overlay.roots', {
+                count: s.units.filter((u) => u.kind === 'lifeTree' && u.hp).length,
+              })
+            : ''
+    label(
+      { x: w / 2, y: y - 6 },
+      translate('hud.overlay.stagger', {
+        boss: monsterName(name),
+        extra,
+        value: Math.round(main.meter.stagger ?? 0),
+      }),
+      '#ffe7a8',
+    )
     c.fillStyle = '#241835'
     c.fillRect(left - 1, y - 1, width + 2, 8)
     c.fillStyle = '#ff7354'
     c.fillRect(
       left,
       y,
-      (width * chiefs.reduce((n, u) => n + u.hp, 0)) / (main.max * (name === '镜湖双生' ? 2 : 1)),
+      (width * chiefs.reduce((n, u) => n + u.hp, 0)) / (main.max * (name === 'mirrorTwins' ? 2 : 1)),
       6,
     )
     label(
       { x: w / 2, y: y + 22 },
-      main.job?.a.name === '过热'
-        ? '过热！立即用水或冰连续降温'
-        : main.flags.失衡
-          ? '核心暴露，集中攻击'
+      main.job?.a.spellId === 'overheat'
+        ? translate('hud.overlay.cool')
+        : main.flags.stagger
+          ? translate('hud.overlay.exposed')
           : main.underground
-            ? '雷击水面或用陨石震出首领'
+            ? translate('hud.overlay.underground')
             : bestiary[name]!.tactic,
       '#ffe9cb',
       11,
     )
   }
   if (s.current === vendorRoom(s) && s.rooms[s.current]!.done)
-    label(v.project(vendor(s), 130), '灯火商行 · 掌柜')
+    label(v.project(vendor(s), 130), translate('hud.overlay.merchant'))
   for (const u of [...Object.values(s.party), ...s.units]) {
     if (('online' in u && !u.online) || !v.visible(u)) continue
     const hero = s.party[u.id],
       foot = v.project(u)
-    const head = v.project(u, u.hp ? u.r * (hero ? 3.65 : u.kind === '追击者' ? 2.25 : 3.6) : 55)
+    const head = v.project(u, u.hp ? u.r * (hero ? 3.65 : u.kind === 'chaser' ? 2.25 : 3.6) : 55)
     const y = Math.round(Math.min(foot.y - 23, head.y - 8)),
-      width = u.kind === '首领' ? 102 : hero ? 46 : 34,
+      width = u.kind === 'boss' ? 102 : hero ? 46 : 34,
       x = Math.round(head.x - width / 2)
     if (u.hp && (hero || !u.expires || u.hp < u.max)) {
       c.fillStyle = '#0a1222'
@@ -105,16 +99,16 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
       { x: head.x, y: y - 5 },
       !u.hp
         ? s.training
-          ? '即将起身'
-          : '待救援 · 雷生雷'
+          ? translate('hud.overlay.rising')
+          : rescueLabel
         : hero
           ? u === p
             ? ''
             : hero.name
           : u.expires
             ? ''
-            : (u.traits?.join(' ') ? u.traits.join(' ') + ' ' : '') +
-              (u.underground ? '潜地' : monsterName(u.model ?? u.kind)),
+            : (u.traits?.join(' ') ? u.traits.map((k) => traitNames[k]).join(' ') + ' ' : '') +
+              (u.underground ? translate('hud.overlay.burrow') : monsterName(u.model ?? u.kind)),
     )
     if (u.hp) {
       const statuses = Object.keys(u.flags)
@@ -122,19 +116,26 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
         .filter(Boolean)
         .join(' ')
       label({ x: foot.x, y: foot.y + 29 }, statuses, '#ffce76')
-      if (!hero && u.job?.code) label({ x: head.x, y: y - 21 }, u.job.code, '#f9beff')
+      if (!hero && u.job?.code) label({ x: head.x, y: y - 21 }, recipeName(u.job.code), '#f9beff')
       if (hero && u !== p && hero.hand)
-        label({ x: foot.x, y: foot.y + (statuses ? 45 : 29) }, '咒式 ' + hero.hand, '#a4e5ff', 11)
+        label(
+          { x: foot.x, y: foot.y + (statuses ? 45 : 29) },
+          translate('hud.overlay.formula', { recipe: recipeName(hero.hand) }),
+          '#a4e5ff',
+          11,
+        )
     }
   }
-  for (const d of s.drops) label(v.project(d, 62), d.item.name, '#ffcc76')
+  for (const d of s.drops) label(v.project(d, 62), itemName(d.item), '#ffcc76')
   for (const f of floats)
     if (f.end > t) {
       const q = v.project(f, 74)
       if (f.blocked)
         label(
           { x: q.x + 18, y: q.y + 9 - (800 - f.end + t) * 0.05 },
-          f.broken ? '破盾' : '格挡 ' + Math.ceil(f.blocked),
+          f.broken
+            ? translate('hud.overlay.broken')
+            : translate('hud.overlay.blocked', { amount: Math.ceil(f.blocked) }),
           '#ffe29a',
           13,
         )
@@ -185,58 +186,48 @@ export function routeLayout(s: RoomState, w: number, h: number) {
     left += width + gap
     return box
   })
+  const { rooms, paths } = s
   function project(p: Pt) {
-    for (const [i, r] of s.rooms.entries()) {
+    for (let i = 0; i < rooms.length; i++) {
+      const r = rooms[i]!
       const q = halls[i]!,
         dx = p.x - r.x,
         dy = p.y - r.y
       if (dx <= r.w / 2 || i === halls.length - 1)
         return { x: q.x + (dx * q.w) / r.w, y: q.y + (dy * q.h) / r.h }
-      const next = s.rooms[i + 1]!,
+      const next = rooms[i + 1]!,
         run = next.x - next.w / 2 - r.x - r.w / 2
       if (dx < r.w / 2 + run)
-        return { x: q.x + q.w / 2 + ((dx - r.w / 2) * gap) / run, y: h / 2 + (dy * 6) / s.paths[i]!.h }
+        return { x: q.x + q.w / 2 + ((dx - r.w / 2) * gap) / run, y: h / 2 + (dy * 6) / paths[i]!.h }
     }
     return { x: margin, y: h / 2 }
   }
   return { halls, project }
 }
 
-export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: number) {
-  const canvas = c.canvas,
-    w = canvas.clientWidth,
-    h = canvas.clientHeight
-  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
-    canvas.width = Math.round(w * d)
-    canvas.height = Math.round(h * d)
-  }
-  c.setTransform(d, 0, 0, d, 0, 0)
-  c.clearRect(0, 0, w, h)
+function path(c: CanvasRenderingContext2D, points: number[][], fill: string, edge = '#081625') {
+  c.beginPath()
+  points.forEach(([x, y], i) => (i ? c.lineTo(x!, y!) : c.moveTo(x!, y!)))
+  c.closePath()
+  c.fillStyle = fill
+  c.fill()
+  c.strokeStyle = edge
+  c.lineWidth = 1
+  c.stroke()
+}
+
+// Geometry, features and shops are fixed for each generated floor.
+export function routeKey(s: RoomState, w: number, h: number, d: number) {
+  let done = 0
+  for (let i = 0; i < s.rooms.length; i++) if (s.rooms[i]!.done) done |= 1 << i
+  return [s.seed, s.level, !!s.training, s.current, s.rooms[s.current]!.lock, done, w, h, d].join('/')
+}
+
+let routeCache: { key: string; image: HTMLCanvasElement; project: (p: Pt) => Pt } | undefined
+
+function drawRoute(c: CanvasRenderingContext2D, s: RoomState, w: number, h: number) {
   const { halls, project } = routeLayout(s, w, h)
-  const gold = '#f6cc84',
-    mint = '#65e6ca',
-    ink = '#081625'
-  function path(points: number[][], fill: string, edge = ink) {
-    c.beginPath()
-    points.forEach(([x, y], i) => (i ? c.lineTo(x!, y!) : c.moveTo(x!, y!)))
-    c.closePath()
-    c.fillStyle = fill
-    c.fill()
-    c.strokeStyle = edge
-    c.lineWidth = 1
-    c.stroke()
-  }
-  function gem({ x, y }: Pt, r: number, color: string) {
-    path(
-      [
-        [x, y - r],
-        [x + r, y],
-        [x, y + r],
-        [x - r, y],
-      ],
-      color,
-    )
-  }
+  const gold = '#f6cc84'
   c.beginPath()
   c.roundRect(1, 1, w - 2, h - 2, 6)
   const backdrop = c.createLinearGradient(0, 0, 0, h)
@@ -262,6 +253,7 @@ export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: numbe
       c.fillRect(start, b.y - 2, l - start, 4)
     }
     path(
+      c,
       [
         [l + cut, t],
         [right - cut, t],
@@ -277,7 +269,7 @@ export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: numbe
     )
     if (active)
       for (const feature of [r.feature, ...r.extras]) {
-        if (!['高台', '岩柱', '符墙'].includes(feature.kind)) continue
+        if (!['tower', 'pillar', 'runeWall'].includes(feature.kind)) continue
         const q = project(feature)
         c.fillStyle = '#101d29'
         c.fillRect(q.x - 2, q.y - 3, 4, 6)
@@ -285,6 +277,7 @@ export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: numbe
     if (hasVendor(s, i) && (!active || r.done)) {
       const { x, y } = active ? project(vendor(s)) : b
       path(
+        c,
         [
           [x - 4, y - 1],
           [x, y - 5],
@@ -295,9 +288,10 @@ export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: numbe
         gold,
       )
     }
-    if (r.label === '首领' && !active) {
+    if (r.label === 'boss' && !active) {
       const { x, y } = b
       path(
+        c,
         [
           [x - 5, y - 3],
           [x - 2, y],
@@ -311,9 +305,49 @@ export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: numbe
       )
     }
   }
+  return project
+}
+
+export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: number) {
+  const canvas = c.canvas,
+    w = canvas.clientWidth,
+    h = canvas.clientHeight
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
+    canvas.width = Math.round(w * d)
+    canvas.height = Math.round(h * d)
+  }
+  if (!canvas.width || !canvas.height) return
+  const key = routeKey(s, w, h, d)
+  if (routeCache?.key !== key) {
+    const image = routeCache?.image ?? document.createElement('canvas')
+    image.width = canvas.width
+    image.height = canvas.height
+    const background = image.getContext('2d')!
+    background.scale(d, d)
+    routeCache = { key, image, project: drawRoute(background, s, w, h) }
+  }
+  const { image, project } = routeCache
+  c.resetTransform()
+  c.clearRect(0, 0, canvas.width, canvas.height)
+  c.drawImage(image, 0, 0)
+  c.setTransform(d, 0, 0, d, 0, 0)
+  const mint = '#65e6ca',
+    ink = '#081625'
+  function gem({ x, y }: Pt, r: number, color: string) {
+    path(
+      c,
+      [
+        [x, y - r],
+        [x + r, y],
+        [x, y + r],
+        [x - r, y],
+      ],
+      color,
+    )
+  }
   for (const u of s.units)
     if (u.hp && !u.expires && !u.underground)
-      gem(project(u), u.elite || u.kind === '首领' ? 4 : 2.4, '#ff8067')
+      gem(project(u), u.elite || u.kind === 'boss' ? 4 : 2.4, '#ff8067')
   for (const drop of s.drops) gem(project(drop), 3, '#e0acff')
   for (const m of Object.values(s.party)) {
     if (!m.online) continue
@@ -337,6 +371,7 @@ export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: numbe
     c.translate(q.x, q.y)
     c.rotate(p.angle)
     path(
+      c,
       [
         [6, 0],
         [-4, -4],

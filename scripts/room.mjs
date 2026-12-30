@@ -3,7 +3,8 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { posix } from 'node:path'
 import { parse } from 'acorn'
 import { simple } from 'acorn-walk'
-import { zipSync, unzipSync } from 'fflate'
+import { deflateRawSync } from 'node:zlib'
+import { Zip, ZipPassThrough, unzipSync } from 'fflate'
 
 function files(dir = '') {
   const result = Object.create(null)
@@ -17,6 +18,18 @@ function files(dir = '') {
 }
 
 const nonempty = value => typeof value === 'string' && value.trim().length > 0
+
+const sdkImport = "import { defineRoom } from '@parti/worker-sdk';"
+
+// esbuild may emit bundled dependencies before the external SDK binding.
+export function normalizeWorker(source) {
+  const ast = parse(source, { sourceType: 'module', ecmaVersion: 'latest' })
+  const binding = ast.body.find(node => node.type === 'ImportDeclaration' && node.source.value === '@parti/worker-sdk')
+  assert(binding && binding.specifiers.length === 1 && binding.specifiers[0].imported?.name === 'defineRoom' &&
+    binding.specifiers[0].local.name === 'defineRoom', 'Worker SDK 导入异常')
+  const body = (source.slice(0, binding.start) + source.slice(binding.end)).trimStart()
+  return sdkImport + '\n' + body.replace(/var ([\w$]+)=defineRoom\(([\s\S]*)\);export\{\1 as default\};\s*$/, '\nexport default defineRoom($2);\n')
+}
 
 export function verify(tag) {
   const pack = files()
@@ -44,9 +57,14 @@ export function verify(tag) {
   if (room.cover && !/^https?:\/\//i.test(room.cover)) entry(room.cover)
   const ast = parse(code, { sourceType: 'module', ecmaVersion: 'latest' })
   const imports = ast.body.filter(node => node.type === 'ImportDeclaration')
-  assert(imports.length === 1 && /^import\s*\{\s*defineRoom\s*\}\s*from\s*['"]@parti\/worker-sdk['"];?$/.test(
-    code.slice(imports[0].start, imports[0].end)), 'Worker 只允许标准 defineRoom 导入')
-  assert(ast.body.some(node => node.type === 'ExportDefaultDeclaration'), '缺少 export default')
+  assert(imports.length === 1 && code.startsWith(sdkImport + '\n'), 'Worker 首行必须是标准 SDK 导入')
+  const entrypoint = ast.body.find(node => node.type === 'ExportDefaultDeclaration')
+  assert(entrypoint && entrypoint.declaration.callee?.name === 'defineRoom' &&
+    code.slice(entrypoint.start).startsWith('export default defineRoom('), 'Worker 必须直接默认导出 defineRoom 调用')
+  // Verify the canonical module can be converted into an executable script by SDK injection.
+  parse(code.slice(sdkImport.length).replace('export default defineRoom(', 'defineRoom('), {
+    sourceType: 'script', ecmaVersion: 'latest',
+  })
   simple(ast, {
     ImportExpression() { assert.fail('Worker 禁止动态导入') },
     ExportNamedDeclaration(node) { assert(!node.source, 'Worker 禁止外部重导出') },
@@ -72,7 +90,23 @@ export function verify(tag) {
 
 export function zipRoom() {
   const pack = files()
-  const data = zipSync(pack)
+  const chunks = []
+  const archive = new Zip((error, chunk) => {
+    if (error) throw error
+    chunks.push(chunk)
+  })
+  for (const [name, bytes] of Object.entries(pack)) {
+    const entry = new ZipPassThrough(name)
+    // Each entry is pushed once, so the native deflater can use the entire input.
+    if (!name.endsWith('.webp')) {
+      entry.compression = 8
+      entry.process = (chunk, final) => entry.ondata(null, deflateRawSync(chunk, { level: 9 }), final)
+    }
+    archive.add(entry)
+    entry.push(bytes, true)
+  }
+  archive.end()
+  const data = Buffer.concat(chunks)
   const restored = unzipSync(data)
   for (const key of Object.keys(pack)) assert(pack[key].equals(restored[key]), key)
   writeFileSync('parti.room.zip', data)

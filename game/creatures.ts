@@ -1,3 +1,4 @@
+import type { Gesture } from './gesture'
 import { gold, ink, ivory, light, tau, type Studio } from './atelier'
 type Place = ReturnType<Studio['local']>
 const pink = '#ff50a0',
@@ -13,7 +14,11 @@ export function creature(
   cast: number,
   phase: number,
   variant = 0,
+  motion?: Gesture,
 ) {
+  const lift = motion?.lift ?? 0,
+    hit = motion?.thrust ?? 0,
+    rear = motion?.rear ?? 0
   const wave = Math.sin(t * 4),
     h = 32 + wave * 2 + cast * 6
   const core = phase === 2 ? '#fff099' : pink
@@ -57,8 +62,8 @@ export function creature(
         size * 0.15,
       )
   }
-  if (['生命树', '古树之心', '木甲巨人'].includes(k)) {
-    const tree = k !== '木甲巨人'
+  if (['lifeTree', 'ancientTreeHeart', 'woodGiant'].includes(k)) {
+    const tree = k !== 'woodGiant'
     p('rock', bark, 0, 28, 0, 23, 31, 19)
     for (let j = 0; j < 7; j++) {
       const a = (j * tau) / 7
@@ -76,6 +81,15 @@ export function creature(
       )
     }
     for (const i of [-1, 1]) {
+      if (motion) {
+        const angle = lift * 2.54 + hit * 0.96 + 0.09 * Math.sin(t * 2 + i)
+        const dy = -Math.cos(angle) * 28,
+          dz = Math.sin(angle) * 28
+        p('rock', '#76ba43', 29 * i, 45, 0, 16, 11, 16)
+        p('rock', bark, 31 * i, 43 + dy * 0.5, dz * 0.5, 12, 21, 12, 0, 0, -angle)
+        p('block', bronze, 33 * i, 43 + dy - 13 * hit, dz + 6, 23, 22, 24, 0, 0, -angle)
+        continue
+      }
       p('rock', bark, 30 * i, 32 + step * i * 5, 0, 13, 21, 13, 0, i * 0.32)
       p('rock', '#76ba43', 29 * i, 47, 0, 16, 9, 16)
       p('block', bronze, 32 * i, 18 + cast * 19, 9, 23, 20, 23)
@@ -83,26 +97,61 @@ export function creature(
     eyes(39, 15)
     jewel(0, 23, 20, tree ? core : gold)
     if (tree) jewel(0, 23, -20)
-  } else if (k === '荆棘幼兽' || k === '狂角兽王') {
-    const stag = k === '狂角兽王'
-    p('rock', stag ? bark : '#a43447', 0, 24, 0, 22, 18, 31)
+  } else if (k === 'thornCub' || k === 'hornKing') {
+    const stag = k === 'hornKing'
+    const dip = stag ? 12 * (lift - rear) + 14 * (motion?.brace ?? 0) : 0
+    const head = rear * 23 - dip
+    p('rock', stag ? bark : '#a43447', 0, 24 + head * 0.44, 0, 22, 18, 31, 0, 0, -head * 0.021)
     for (const i of [-1, 1]) {
       for (const j of [-1, 1])
-        p('block', bark, i * 15, 12 + step * i * j * 6, j * 19, 10, 23, 11, 0, 0, i * j * step * 0.35)
-      for (let j = 0; j < 4; j++) p('spike', gold, i * 16, 37, j * 12 - 19, 5, 18, 6, 0, -i * 0.55, -0.6)
+        p(
+          'block',
+          bark,
+          i * 15,
+          12 + step * i * j * 6 + (j > 0 ? rear * 19 : 0),
+          j * 19 + rear * 4,
+          10,
+          23,
+          11,
+          0,
+          0,
+          i * j * step * 0.35 + (j > 0 ? rear * 0.85 : 0),
+        )
+      for (let j = 0; j < 4; j++)
+        p('spike', gold, i * 16, 37 + (head * j) / 4, j * 12 - 19, 5, 18, 6, 0, -i * 0.55, -0.6)
     }
-    p('rock', bronze, 0, 32, 21, 17, 19, 15)
-    eyes(30, 30)
+    p('rock', bronze, 0, 32 + head, 21, 17, 19, 15)
+    eyes(30 + head, 30)
     if (stag) {
-      antlers(44, 9)
-      jewel(0, 45, 31)
+      antlers(44 + head, 9)
+      jewel(0, 45 + head, 31)
     }
-  } else if (['孢子菇', '孢母女王', '孢子囊', '巢穴'].includes(k)) {
-    const queen = k === '孢母女王'
+  } else if (['mushroom', 'sporeQueen', 'sporeSac', 'nest'].includes(k)) {
+    const queen = k === 'sporeQueen'
     p('robe', queen ? '#74265e' : ivory, 0, 2, 0, 23, h + 6, 23)
     eyes(h - 6, 12, teal)
-    cap(h + 9, queen ? 39 : 30, queen ? '#cc247d' : '#ee5943')
-    if (queen) jewel(0, 15, 21)
+    cap(h + 9, queen ? 39 - 10 * lift + 12 * hit : 30, queen ? '#cc247d' : '#ee5943')
+    if (queen) {
+      jewel(0, 15, 21)
+      for (let i = 0; i < 8; i++) {
+        const a = (i * tau) / 8,
+          open = 0.55 + lift * 1.7 + hit * 0.7 + 0.14 * Math.sin(t * 4 + i)
+        const reach = 21 + 15 * Math.sin(open)
+        p(
+          'leaf',
+          pink,
+          Math.sin(a) * reach,
+          h - 8 - 15 * Math.cos(open),
+          Math.cos(a) * reach,
+          6,
+          19,
+          6,
+          a,
+          0,
+          -open,
+        )
+      }
+    }
     for (let j = 0; j < 7; j++)
       p(
         'rock',
@@ -118,7 +167,7 @@ export function creature(
         0,
         'shine',
       )
-  } else if (k === '水泡妖') {
+  } else if (k === 'bubbleSprite') {
     cap(h + 12, 24, '#58d4ff')
     eyes(h + 8, 16, teal)
     for (let j = 0; j < 6; j++) {
@@ -139,7 +188,7 @@ export function creature(
         'shine',
       )
     }
-  } else if (k === '雷鳗') {
+  } else if (k === 'eel') {
     for (let j = 0; j < 11; j++) {
       const x = Math.sin(t * 5 + j * 0.62) * j * 1.85,
         y = h + 9 * Math.cos(j * 0.6),
@@ -148,19 +197,19 @@ export function creature(
       if (j % 2) p('spike', gold, x, y + 10, z, 4, 15, 5, 0, 0, -0.83)
     }
     eyes(h + 9, 30, teal)
-  } else if (k === '深渊吞噬者') {
+  } else if (k === 'abyssDevourer') {
     p('rock', '#832e31', 0, 27, 0, 30, 27, 25)
     p('rock', '#240e25', 0, 27, 15, 25, 23, 18)
     jewel(0, 23, 33, '#ff5627')
     for (const i of [-1, 1])
       for (let j = -2; j <= 2; j++)
         p('spike', ivory, j * 9, 27 + i * (16 - Math.abs(j) * 2), 31, 5, 13, 6, 0, i > 0 ? Math.PI : 0)
-  } else if (k === '深海吞噬者' || k === '触手' || k === '星界编织者' || k === '虚空行者') {
-    const sea = k === '深海吞噬者' || k === '触手'
-    for (let j = 0; j < (k === '触手' ? 1 : 8); j++) {
-      const a = (j * tau) / 8
+  } else if (k === 'deepDevourer' || k === 'tentacle' || k === 'starWeaver' || k === 'voidWalker') {
+    const sea = k === 'deepDevourer' || k === 'tentacle'
+    for (let j = 0; j < (k === 'tentacle' ? 1 : 8); j++) {
+      const a = (j * tau) / 8 + (sea ? 0 : lift * 0.82 - hit * 0.5)
       for (let i = 0; i < 5; i++) {
-        const d = sea ? 21 + Math.sin(i * 0.75) * 19 : 14 + i * 8
+        const d = (sea ? 21 + Math.sin(i * 0.75) * 19 : 14 + i * 8) + i * (hit * 3 - lift * 2)
         const y = sea
           ? 9 + i * 10 + Math.sin(a + t * 4) * i * 3
           : 19 + Math.sin(i * 0.87) * 19 + step * Math.sin(j) * 4
@@ -168,7 +217,7 @@ export function creature(
           'gem',
           i === 4 ? pink : i === 2 ? gold : '#523489',
           Math.sin(a) * d,
-          y,
+          y + i * (lift * 5 - hit * 2),
           Math.cos(a) * d,
           8 - i,
           sea ? 13 : 11,
@@ -179,7 +228,7 @@ export function creature(
         )
       }
     }
-    if (k === '触手') return true
+    if (k === 'tentacle') return true
     p('rock', ink, 0, h, 0, 24, 22, 25)
     eyes(h, 18, pink)
     jewel(0, h + 13, 19)
@@ -197,34 +246,48 @@ export function creature(
           4,
         )
     }
-  } else if (k === '星核') {
+  } else if (k === 'starCore') {
     jewel(0, h, 0, teal, 18)
     halo(h, 26, violet, 6)
-  } else if (['太阳熔炉', '潮汐典狱长', '棱镜守卫'].includes(k)) {
-    const sun = k === '太阳熔炉'
+  } else if (['solarFurnace', 'tideWarden', 'prismGuard'].includes(k)) {
+    const sun = k === 'solarFurnace'
+    const raise = lift * (sun ? 14 : 23) - hit * 10,
+      reach = hit * 21
     p('block', ink, 0, 29, 0, 38, 48, 32)
     for (const i of [-1, 1]) {
       p('block', gold, i * 27, h + 10, 0, 22, 20, 27, 0, -i * 0.33)
-      p('block', bronze, i * 29, h - 6, 10 + step * 7 * i, 20, 25, 22, 0, -i * 0.22)
+      p(
+        'block',
+        bronze,
+        i * (29 + (sun ? 12 * lift : 0)),
+        h - 6 + raise,
+        10 + reach + step * 7 * i,
+        20,
+        25,
+        22,
+        0,
+        -i * 0.22,
+        -lift * 1.4 + hit * 0.96,
+      )
       p('spike', ivory, i * 14, 55, 0, 6, 22, 7, 0, -i * 0.4)
     }
     eyes(44, 14)
     jewel(0, 28, 18)
     if (sun) {
-      halo(47, 33, gold, 14)
-      jewel(0, 47, 10, '#ff9618', 18)
-    } else if (k === '棱镜守卫') {
+      halo(47, 33 + lift * 16 - hit * 7, gold, 14)
+      jewel(0, 47, 10 + reach, '#ff9618', 18 + lift * 6)
+    } else if (k === 'prismGuard') {
       jewel(0, 27, 27, '#65c4ff', 22)
       p('gem', violet, 6, 29, 41, 10, 18, 7)
-    } else if (phase === 1) {
-      p('drum', gold, 32, 38, 22, 3, 61, 3)
-      p('band', gold, 32, 68, 22, 7, 7, 7, 0, 0, 1.57)
-      for (const i of [-1, 1]) p('gem', ink, 32 + i * 11, 15, 22, 6, 18, 6, 0, -i * 0.94)
+    } else if (phase === 1 || k === 'tideWarden') {
+      p('drum', gold, 32, 38 + raise, 22 + reach, 3, 61, 3)
+      p('band', gold, 32, 68 + raise, 22 + reach, 7, 7, 7, 0, 0, 1.57)
+      for (const i of [-1, 1]) p('gem', ink, 32 + i * 11, 15 + raise, 22 + reach, 6, 18, 6, 0, -i * 0.94)
     }
-  } else if (['森林祭司', '镜像术士', '日轮骑士', '星辰祭司', '镜湖双生', '井底之王'].includes(k)) {
-    const green = k === '森林祭司',
-      king = k === '井底之王',
-      sun = k === '日轮骑士'
+  } else if (['forestPriest', 'mirrorMage', 'sunKnight', 'starPriest', 'mirrorTwins', 'wellKing'].includes(k)) {
+    const green = k === 'forestPriest',
+      king = k === 'wellKing',
+      sun = k === 'sunKnight'
     const c = green ? '#14826a' : king || sun || variant ? '#ae333a' : '#6541aa'
     p('robe', gold, 0, 2, 0, 22, h, 22)
     p('robe', c, 0, 6, 0, 21, h, 21)
@@ -251,9 +314,27 @@ export function creature(
           'fire',
         )
     }
+    const spread = (variant ? -1 : 1) * lift,
+      handY = h + cast * 10 + lift * 9,
+      handZ = 6 + hit * 26
     for (const i of [-1, 1]) {
+      if (motion) {
+        const x = i * (26 + lift * 10)
+        const y = handY + (king ? 0 : i * spread * 8)
+        p('gem', c, i * 23, (h + y) / 2, handZ / 2, 10, 18, 10, 0, -i * 0.8, -hit * 0.9)
+        p('rock', ivory, x, y, handZ, 7)
+        continue
+      }
       p('gem', c, i * 20, h - 5, 3, 9, 17, 9, 0, i * 0.94)
       p('rock', ivory, i * 26, h + cast * 10, 6, 6)
+    }
+    if (motion) {
+      const x = 26 + lift * 10,
+        y = handY + (king ? 0 : spread * 8),
+        pitch = hit * 1.35
+      p('drum', gold, x, y, handZ, 3, 57, 3, 0, 0, pitch)
+      jewel(x, y + 27 * Math.cos(pitch), handZ + 27 * Math.sin(pitch), king ? gold : teal, 7 + lift * 4)
+      return true
     }
     p('drum', gold, 26, h, 7, 2, 57, 2, 0, 0, sun ? 1.23 : 0.12)
     jewel(26, h + (sun ? 10 : 27), sun ? 34 : 11, sun ? gold : teal)

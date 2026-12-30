@@ -1,3 +1,6 @@
+import {gesture} from './gesture'
+import {links} from './arena'
+import {shot} from './cinema'
 import { shatter } from './comboVisuals'
 import { ambience } from './habitats'
 import { Snowfall } from './snow'
@@ -7,13 +10,13 @@ import { duration, gather, ritualColor } from './rituals'
 import { scatter, mote, clamp } from './elements'
 import * as T from 'three'
 import {aura} from './invocations'
-import { descent,floors, along, inside, dir, dist, vendorRoom, vendor, type Body, type Pt, type RoomState } from './shared'
+import { descent, along, inside, dir, dist, vendorRoom, vendor, type Body, type Pt, type RoomState } from './shared'
 import { Studio, ink, ivory, gold, light, tau } from './atelier'
 import { actor, merchant, ranks } from './actors'
 import { bridge, gateway, regions, terrace } from './ruins'
 import { height, intersectDecks, terrain, type Deck } from './terrain'
 import { release, parchment, circle, colors, spell, trace } from './spells'
-import { move, landing } from './map'
+import { move, landing, sceneRegion } from './map'
 import type { Pulse, Hit } from './shared'
 import { scrolls, specials } from './magic'
 import type { Art } from './magic'
@@ -33,7 +36,14 @@ export class Vault {
   camera = new T.PerspectiveCamera(43, 1, 8, 6000)
   sun = new T.DirectionalLight('#ffdfae', 2.5)
   lamp = new T.PointLight('#55ffef', 42000, 340)
-  live = new Studio()
+  live = new Studio(true)
+  private scenery: Deck[] = []
+  private beams = new Map<string, RoomState['fx'][number]>()
+  private latestHits = new Map<string, number>()
+  private bodyIds = new Set<string>()
+  private view = new T.Frustum()
+  private projection = new T.Matrix4()
+  private particle = new T.Sphere()
   chunks = new Map<Deck, Studio>()
   land = terrain({ rooms: [], paths: [] })
   key = ''
@@ -70,8 +80,8 @@ export class Vault {
     )
   }
   ground = (q: Pt) => {
-    const b = this.land.decks.find((d) => inside(q, d, -0.01))
-    return b ? height(b, q) : 0
+    for (const b of this.land.decks) if (inside(q, b, -0.01)) return height(b, q)
+    return 0
   }
   project(q: Pt, h = 0) {
     vec.set(q.x, this.ground(q) + h, q.y).project(this.camera)
@@ -86,6 +96,8 @@ export class Vault {
         .normalize()
     return intersectDecks(this.land.decks, o, d, this.ground(this.center))
   }
+  private shotTime=0
+  private shotFrame=-1
   visible(q: Pt, r = 160) {
     return (
       Math.abs(q.x - this.center.x) < ((this.extent * this.w) / this.h) * 1.52 + r &&
@@ -106,7 +118,7 @@ export class Vault {
   ) {
     const lobby = !s || s.mode === 'wait' || s.mode === 'win',
       t = performance.now() / 1000
-    const palette = lobby ? 0 : (s.training?.region ?? floors[s.level]!.region)
+    const palette = lobby ? 0 : sceneRegion(s)
     const key = lobby ? 'title' : s.seed + '-' + palette
     const pal = regions[palette]!,
       c = pal.magic
@@ -125,12 +137,16 @@ export class Vault {
       this.key = key
       this.pipeline.reset()
       this.poses.clear()
+      this.beams.clear()
+      this.latestHits.clear()
+      this.bodyIds.clear()
       this.bursts = []
       this.hits = []
       this.pulses = []
       this.land = terrain(lobby ? { rooms: [], paths: [] } : s)
+      this.scenery = lobby ? [stage] : [...this.land.decks]
       for (const hall of this.land.halls)
-        if (hall.feature.kind === '高台')
+        if (hall.feature.kind === 'tower')
           this.land.decks.unshift({
             x: hall.feature.x,
             y: hall.feature.y,
@@ -144,16 +160,21 @@ export class Vault {
       scene.fog = new T.Fog(pal.sky, 0, 3000)
     }
     const weather = lobby ? undefined : s.weather
-    const rain = weather?.kind === '雨'
-    this.pipeline.begin(t, weather?.kind, rain ? specials.火水水火!.life - (weather.end - visualClock) : 0)
+    const rain = weather?.kind === 'rain'
+    this.pipeline.begin(t, weather?.kind, rain ? specials.FWWF!.life - (weather.end - visualClock) : 0)
     a.reset()
     const focus = lobby ? stage : (me ?? s.rooms[0]!)
-    this.center = { x: focus.x + Math.sin(t * 137) * shake * 0.48, y: focus.y }
+    const normal=this.extent/Math.tan(cam.fov*Math.PI/360)
+    if(this.shotFrame!==s?.reveal?.elapsed){this.shotTime=t;this.shotFrame=s?.reveal?.elapsed??-1}
+    const sceneShot=s?.reveal?shot(s,focus,normal,a,g,t,(s.reveal.elapsed+Math.min(50,(t-this.shotTime)*1000))/s.reveal.length):undefined
+    this.center.x = sceneShot?.x??focus.x + Math.sin(t * 137) * shake * 0.48
+    this.center.y = sceneShot?.y??focus.y
     const { x, y: z } = this.center
-    const distance = this.extent / Math.tan((cam.fov * Math.PI) / 360)
-    const elevation = lobby ? 0.44 : 0.94,
-      orbit = lobby ? 0.13 * Math.sin(t * 0.21) : 0
-    const targetY = g(this.center) + (lobby ? 72 : 16)
+    const distance=sceneShot?.distance??normal
+    const elevation = sceneShot?.elevation??(lobby ? 0.44 : 0.94),
+      orbit = sceneShot?.orbit??(lobby ? 0.13 * Math.sin(t * 0.21) : 0)
+    const centerHeight = g(this.center)
+    const targetY = centerHeight + (sceneShot?.height??(lobby ? 72 : 16))
     cam.position.set(
       x + distance * Math.cos(elevation) * Math.sin(orbit),
       targetY + distance * Math.sin(elevation),
@@ -166,6 +187,9 @@ export class Vault {
     const fog = scene.fog as T.Fog
     fog.near = distance + 60
     fog.far = distance + (lobby ? 1150 : 1420)
+    const storm=s?.fx.some(f=>f.a.spellId==='meteor'&&f.born>s.clock+700)
+    const flare=s?.reveal?.boss==='solarFurnace'?Math.sin(Math.PI*(sceneShot?.k??0)):0
+    sun.intensity=storm?1.25:2.5+1.6*flare
     sun.position.set(x - 560, 1040, z + 380)
     sun.target.position.set(x, 0, z)
     this.lamp.color.set(c)
@@ -174,7 +198,7 @@ export class Vault {
     const d = Math.min(devicePixelRatio, 1.75, Math.sqrt(3200000 / (w * h)))
     if (gl.domElement.width !== Math.round(w * d) || gl.domElement.height !== Math.round(h * d))
       gl.setSize(Math.round(w * d), Math.round(h * d), false)
-    for (const b of lobby ? [stage] : [...this.land.halls, ...this.land.bridges]) {
+    for (const b of this.scenery) {
       let chunk = this.chunks.get(b)
       const show = lobby || this.visible(b, Math.max(b.w, b.h) / 2 + 170)
       if (!chunk && show) {
@@ -223,7 +247,7 @@ export class Vault {
           0,
           92,
           35,
-          '巫师',
+          'mage',
           Math.PI / 2 + k * 0.46,
           t + k,
           0,
@@ -268,8 +292,8 @@ export class Vault {
         }
         for (const f of [r.feature, ...r.extras]) {
           const p = a.local(f.x, g(f), f.y)
-          if (f.kind === '岩柱' || f.kind === '符墙') {
-            const wall = f.kind === '符墙'
+          if (f.kind === 'pillar' || f.kind === 'runeWall') {
+            const wall = f.kind === 'runeWall'
             if (palette === 0) {
               if (wall) {
                 for (let i = -5; i <= 5; i++) {
@@ -298,8 +322,8 @@ export class Vault {
               p('cap', pal.rim, u, h, v, radius * 0.88, 8, radius * 0.88, i)
               p('gem', i % 3 ? pal.leaf : c, u, h + 11, v, 8, 20, 8, i, 0.29)
             }
-          } else if (f.kind === '起点') seal(f, f.r, c)
-          else if (f.kind === '高台') {
+          } else if (f.kind === 'start') seal(f, f.r, c)
+          else if (f.kind === 'tower') {
             const base = a.local(f.x, g(r), f.y)
             base('drum', pal.rock, 0, 42, 0, 88, 84, 88)
             base('drum', gold, 0, 82, 0, 91, 6, 91)
@@ -352,7 +376,7 @@ export class Vault {
         }
       }
       const room=s.rooms[s.current]!
-      if(room.label==='首领'&&room.done&&s.level<2){
+      if(room.label==='boss'&&room.done&&s.level<2){
         const q=descent(room)
         gateway(a,q.x,g(q),q.y,96,c,t)
         circle(a,g,q,112,c)
@@ -360,24 +384,56 @@ export class Vault {
       for (const d of s.drops) {
         const p = a.local(d.x, g(d), d.y)
         const tint = ranks[d.item.tier]!
-        if (d.item.slot === '卷') parchment(a, d, g(d) - 28, t, 0.45)
+        if (d.item.slot === 'scroll') parchment(a, d, g(d) - 28, t, 0.45)
         else p('gem', tint, 0, 23 + 5 * Math.sin(t * 3), 0, 12, 17, 12, t, 0, 0, 'metal')
         p('drum', light, 0, 54, 0, 2, 108, 2, 0, 0, 0, 'pool')
         p('mist', tint, 0, 2, 0, 53, 1, 53, 0, 0, 0, 'aura')
       }
-      const bodies = [...s.units, ...Object.values(s.party)]
+      const bodies = s.reveal?.preview?[]:[...s.units, ...Object.values(s.party)]
+      if(storm){
+        this.lamp.color.set('#ff682c');this.lamp.intensity=96000
+      }
+      if(!s.reveal)for(const {a:start,b:end,kind} of links(s)){
+        const chain=kind==='anchor',star=kind==='starLine'
+        const tint=chain?'#83ebff':star&&room.phase===2?'#ff4384':'#c794ff'
+        const n=Math.ceil(dist(start,end)/(chain?22:42)),angle=dir(start,end)
+        trace(a,g,start,end,tint,star?6:3,21,'shine')
+        for(let i=0;i<n;i++){
+          const q=along(start,angle,(i+(t*2)%1)*dist(start,end)/n)
+          const draw=a.local(q.x,g(q),q.y,Math.PI/2-angle)
+          draw(chain?'wire':'gem',tint,0,21,0,chain?7:4,chain?8:5,12,0,0,i*1.57,'fire')
+        }
+        if(chain)a.local(end.x,g(end),end.y)('spike','#89e7ff',0,28,0,23,65,23)
+      }
+      this.beams.clear()
+      for (const f of s.fx)
+        if ((f.a.form === 'ray' || f.a.form === 'spray') && !this.beams.has(f.owner))
+          this.beams.set(f.owner, f)
+      this.latestHits.clear()
+      for (const h of this.hits)
+        if (h.n > 0 && !this.latestHits.has(h.id)) this.latestHits.set(h.id, h.start)
+      this.bodyIds.clear()
       for (const u of bodies) {
+        this.bodyIds.add(u.id)
         if (!this.visible(u) || ('online' in u && !u.online)) continue
         const p = a.local(u.x, g(u), u.y)
         if (!u.hp) {
           p('gem', '#a3a5d5', 0, 24, 0, 15, 23, 15, t)
           continue
         }
-        if (u.expires) {
-          if(u.kind==='地刺'||u.kind==='凝岩'){
+        if(u.kind==='mirrorCrystal'){
+          p('gem','#96faff',0,54,0,26,52,26,t,0,0,'shine')
+          p('wire','#e0fbff',0,54,0,37,48,37,t,0,1,'fire')
+        }else if(u.kind==='rootWall'){
+          for(let i=-3;i<=3;i++){
+            p('spike','#6d412e',0,8,i*20,18,96-6*Math.abs(i),21,0,i*.1)
+            p('leaf','#62b961',0,47,i*20,10,21,12,i)
+          }
+        }else if (u.expires) {
+          if(u.kind==='spike'||u.kind==='solidRock'){
             p('rock','#805450',0,20,0,22,27,23)
             p('gem',gold,0,50,0,13,21,13)
-          }else if (u.kind === '岩墙') {
+          }else if (u.kind === 'rockWall') {
             for (let j = 0; j < 3; j++)
               for (let i = -2; i <= 2; i++)
                 p('block', j === 2 ? '#bd8658' : '#875947', 0, 10 + j * 20, i * 28, 36, 19, 27, i * 0.03)
@@ -397,6 +453,11 @@ export class Vault {
               )
           continue
         }
+        if(u.kind==='rootWall'||u.kind==='mirrorCrystal')continue
+        if(u.underground&&u.model==='deepDevourer'){
+          for(let i=0;i<3;i++)circle(a,g,u,45+(t*72+32*i)%96,'#88eaff')
+          continue
+        }
         if (u.underground) {
           for (let j = 0; j < 7; j++)
             p(
@@ -412,13 +473,13 @@ export class Vault {
             )
           continue
         }
-        if(['生命树','星核'].includes(u.kind)){
-          const boss=s.units.find(x=>x.kind==='首领')
-          if(boss)trace(a,g,u,boss,u.kind==='生命树'?'#80ff83':'#b784ff',4+2*Math.sin(t*4),26,'shine')
+        if(['lifeTree','starCore'].includes(u.kind)){
+          const boss=s.units.find(x=>x.kind==='boss')
+          if(boss)trace(a,g,u,boss,u.kind==='lifeTree'?'#80ff83':'#b784ff',4+2*Math.sin(t*4),26,'shine')
         }
         aura(p,u,t)
-        if(u.flags.隐身)continue
-        if (u.flags.举盾) {
+        if(u.flags.invisible)continue
+        if (u.flags.guarding) {
           const shield = a.local(u.x, g(u), u.y, Math.PI / 2 - u.angle)
           shield('block', '#754329', 0, 40, 34, 58, 78, 9)
           shield('block', gold, 0, 40, 40, 9, 78, 3)
@@ -426,22 +487,22 @@ export class Vault {
           circle(a, g, u, 44, '#ffcc63', u.angle - Math.PI / 2, Math.PI)
         }
         if (u.elite) circle(a, g, u, u.r + 7, '#ff9344')
-        if (u.flags.庇) circle(a, g, u, u.r + 10, '#88ffde')
+        if (u.flags.shelter) circle(a, g, u, u.r + 10, '#88ffde')
         const pose = this.poses.get(u.id) ?? { x: u.x, y: u.y, stride: 0, cast: 0, angle: u.angle, hp: u.hp }
-        const beam = s.fx.find((f) => f.owner === u.id && ['射线', '喷射'].includes(f.a.form))
+        const beam = this.beams.get(u.id)
         const k = u.job?.code.at(-1) ?? s.party[u.id]?.hand.at(-1) ?? Object.keys(beam?.a.hit ?? {})[0] ?? ''
         const color = colors[k] ?? c
         pose.stride += ((dist(u, pose) > 0.03 ? 1 : 0) - pose.stride) * 0.25
         pose.cast += ((u.job || beam ? 1 : 0) - pose.cast) * 0.31
         pose.angle += Math.atan2(Math.sin(u.angle - pose.angle), Math.cos(u.angle - pose.angle)) * 0.32
-        const hit = this.hits.find((h) => h.id === u.id && h.n > 0)
-        const impact = hit ? Math.max(0, 1 - (t - hit.start) * 6) : 0
-        if (pose.hp > u.hp && !hit) this.burst(u, '岩')
-        if (u.flags.冻) pose.stride = 0
-        const directWater = u.flags.水 && !rain && weatherMix.x === 0
-        if (u.flags.火 || u.flags.速 || u.flags.雷 || directWater)
+        const hit = this.latestHits.get(u.id)
+        const impact = hit !== undefined ? Math.max(0, 1 - (t - hit) * 6) : 0
+        if (pose.hp > u.hp && hit === undefined) this.burst(u, 'R')
+        if (u.flags.frozen) pose.stride = 0
+        const directWater = u.flags.W && !rain && weatherMix.x === 0
+        if (u.flags.F || u.flags.fast || u.flags.T || directWater)
           for (let i = 0; i < 6; i++) {
-            const key = u.flags.火 ? '火' : u.flags.雷 ? '雷' : directWater ? '水' : '生'
+            const key = u.flags.F ? 'F' : u.flags.T ? 'T' : directWater ? 'W' : 'L'
             const v = (i * 0.62 + t * 1.6) % 1
             mote(
               p,
@@ -455,30 +516,57 @@ export class Vault {
           }
         Object.assign(pose, { x: u.x, y: u.y, hp: u.hp })
         this.poses.set(u.id, pose)
-        a.coat = u.flags.冻 ? 'frozen' : u.flags.冰 ? 'chill' : directWater ? 'wet' : 'base'
+        a.coat = u.flags.frozen ? 'frozen' : u.flags.I ? 'chill' : directWater ? 'wet' : 'base'
+        const intro=u.kind==='boss'?sceneShot?.k:undefined
+        const dark=u.model==='darkWizard'
+        if(dark){
+          circle(a,g,u,35,'#cc75ff')
+          if(u.afterimage&&u.afterimage.end>visualClock){
+            const q=u.afterimage,fade=(q.end-visualClock)/420
+            const shadow=a.local(q.x,g(q),q.y)
+            shadow('robe','#7848b5',0,16,0,22,48,20,t,0,0,'pool')
+            for(let j=0;j<10;j++)shadow('gem','#d6aeff',32*Math.sin(j),j*8+(1-fade)*37,32*Math.cos(j),4*fade,9*fade,4*fade,t,j,0,'fire')
+          }
+          if(u.job?.a.form==='blink')circle(a,g,u.job.target,36,'#cf8cff')
+          if(intro!==undefined&&intro>.74&&intro<.97){
+            const echo=a.local(u.x+58,g(u),u.y)
+            echo('robe','#b696fa',0,14,0,22,42,21,0,0,0,'pool')
+            for(let j=0;j<12;j++)echo('gem','#deacff',Math.sin(j)*40,35+(intro-.74)*j*26,Math.cos(j)*40,3,7,3,t,j,0,'fire')
+          }
+        }
+        const motion=u.kind==='boss'?gesture(u.model!,intro,u,visualClock):undefined
+        if(motion&&motion.lift>.1){
+          const tint=colors[Object.keys(u.job?.a.hit??{})[0]??'']??(dark?'#c08cff':'#ffd07c')
+          const size=u.r*motion.lift
+          for(let j=0;j<6;j++){
+            const angle=j*tau/6+t*3
+            const radius=u.r*(1.75-motion.lift*.85)
+            p('gem',tint,Math.sin(angle)*radius,u.r*(.65+motion.lift*1.45),Math.cos(angle)*radius,size*.07,size*.17,size*.07,t,j,0,'fire')
+          }
+        }
         actor(
           a,
-          u.x,
-          g(u)+(u.flags.浮空||u.flags.水泡?24+6*Math.sin(t*5):0),
+          u.x+(dark&&intro!==undefined&&intro<.8?58:0),
+          g(u)+(u.flags.airborne||u.flags.bubble?24+6*Math.sin(t*5):0),
           u.y,
           u.r,
           u.model ?? u.kind,
-          pose.angle,
-          u.flags.冻 ? 0 : t,
+          intro===undefined?pose.angle:dark?Math.PI*(intro-.5):1.57,
+          u.flags.frozen ? 0 : t,
           pose.stride,
-          pose.cast,
+          intro??pose.cast,
           costume(s, u.id),
           color,
           s.party[u.id]?.wear,
           impact,
-          s.rooms[u.room]?.phase,u.guardHits,
+          s.rooms[u.room]?.phase,u.guardHits,motion,
         )
         a.coat = 'base'
         if (u === me) circle(a, g, u, u.r + 5, '#9bffe1')
         if (u.job) {
-          if (!s.party[u.id] && ['冲击','场'].includes(u.job.a.form)) circle(a, g, u.job.target, u.job.a.r, '#ff593c')
-          if(!s.party[u.id]&&u.job.a.form==='射线')trace(a,g,u,along(u,u.angle,u.job.a.range),'#ff7658',4)
-          if (u.job.a.form === '突进')
+          if (!s.party[u.id] && ['impact','field'].includes(u.job.a.form)) circle(a, g, u.job.target, u.job.a.r, '#ff593c')
+          if(!s.party[u.id]&&u.job.a.form==='ray')trace(a,g,u,along(u,u.angle,u.job.a.range),'#ff7658',4)
+          if (u.job.a.form === 'dash')
             for (const sign of [-1, 1])
               trace(
                 a,
@@ -488,14 +576,14 @@ export class Vault {
                 '#ff593c',
                 4,
               )
-          if (!s.party[u.id] && u.job.a.form === '爪') {
+          if (!s.party[u.id] && u.job.a.form === 'claw') {
             const half = (u.job.a.r * Math.PI) / 360
             circle(a, g, u, u.job.a.range, '#ff6b40', u.angle - half, 2 * half)
             for (const sign of [-1, 1])
               trace(a, g, u, along(u, u.angle + sign * half, u.job.a.range), '#ff7443', 2)
           }
           const progress = clamp(1 - (u.job.at - visualClock) / u.job.a.cast)
-          if (scrolls[u.job.code]?.name === u.job.a.name) {
+          if (scrolls[u.job.code]?.spellId === u.job.a.spellId) {
             parchment(a, { x: u.x, y: u.y + 34 }, g(u), t, progress)
             gather(p, u.job.a.form, progress, t)
           }
@@ -506,7 +594,7 @@ export class Vault {
           circle(a, g, u, u.r + 11, s.party[u.id] ? color : '#ff7443', -Math.PI / 2, tau * progress)
         }
         if (u.armor.length) {
-          const tint = colors[u.armor.at(-1)?.element ?? '盾']!
+          const tint = colors[u.armor.at(-1)?.element ?? 'S']!
           for (let j = 0; j < 8; j++) {
             const theta = t * 0.78 + (j * tau) / 8
             const x = 36 * Math.sin(theta),
@@ -517,13 +605,19 @@ export class Vault {
           p('wire', tint, 0, 34, 0, 38, 38, 38, t, 0, 0.35, 'fire')
         }
       }
-      for (const id of this.poses.keys()) if (!bodies.some((u) => u.id === id)) this.poses.delete(id)
+      for (const id of this.poses.keys()) if (!this.bodyIds.has(id)) this.poses.delete(id)
       for (const f of s.fx) {
+        if(f.a.spellId==='meteor'&&s.clock<f.born-700)continue
         if (!this.visible(f, Math.max(f.a.range, f.a.r) + 128)) continue
         // Never show an impact before the simulation confirms its start.
         const clock =
           s.clock < f.born ? Math.min(f.born - 0.01, visualClock) : Math.min(f.born + f.a.life, visualClock)
-        if(f.a.name==='日光'&&clock<f.born)trace(a,g,f,along(f,f.angle,f.a.range),'#ff994d',4)
+        if(f.a.spellId==='sunlight'&&clock<f.born)trace(a,g,f,along(f,f.angle,f.a.range),'#ff994d',4)
+        if(f.ghost){
+          const q=f.ghost
+          a.local(q.x,g(q),q.y,f.angle)('robe','#c482ff',0,18,0,28,58,26,0,0,0,'pool')
+          if(clock<f.born)trace(a,g,q,f.a.form==='missile'||f.a.form==='ray'||f.a.form==='spray'?along(q,f.angle,f.a.range):f,'#d990ff',4)
+        }
         if (f.secondary && f.lines.length === 2) {
           const start = f.lines[0]!,
             end = f.lines[1]!
@@ -536,10 +630,10 @@ export class Vault {
           }
         }
         spell(a, g, f, clock, t, bodies)
-        if (f.a.name === '黑洞' || f.a.name === '陨石' || f.a.name === '遗迹烈焰') {
-          const hole = f.a.name === '黑洞'
+        if (f.a.spellId === 'blackHole' || f.a.spellId === 'meteor' || f.a.spellId === 'ruinFlame') {
+          const hole = f.a.spellId === 'blackHole'
           this.pipeline.add(
-            hole ? '黑洞' : '爆炸',
+            hole ? 'blackHole' : 'explosion',
             f,
             g(f),
             f.a.r * (hole ? 1 : 1.32),
@@ -547,7 +641,7 @@ export class Vault {
             cam,
           )
         }
-        if (f.a.name === '黑洞' && this.visible(f, f.a.r)) {
+        if (f.a.spellId === 'blackHole' && this.visible(f, f.a.r)) {
           this.lamp.position.set(f.x, g(f) + 102, f.y)
           this.lamp.color.set('#ffa35a')
           this.lamp.intensity = 44000 + 22000 * Math.cos(((clock - f.born) * Math.PI) / 250)
@@ -558,24 +652,31 @@ export class Vault {
       if (aim && me) {
         const { target, a: art } = aim,
           angle = dir(me, target)
-        if (art.form === '喷射') {
+        if(art.spellId==='meteorStorm'){
+          const room=s.rooms[s.current]!
+          for(const sign of [-1,1]){
+            const corner={x:room.x+sign*room.w/2,y:room.y+sign*room.h/2}
+            trace(a,g,corner,{...corner,x:room.x-sign*room.w/2},light,3)
+            trace(a,g,corner,{...corner,y:room.y-sign*room.h/2},light,3)
+          }
+        }else if (art.form === 'spray') {
           const half = (art.r * Math.PI) / 360
           circle(a, g, me, art.range, light, angle - half, 2 * half)
           for (const k of [-1, 1]) trace(a, g, me, along(me, angle + k * half, art.range), light, 2)
-        } else if(art.speed && art.form==='场'||art.name==='熔岩裂隙'){
+        } else if(art.speed && art.form==='field'||art.spellId==='lavaRift'){
           const origin=landing(s,me,target,art.range)
-          const reach=art.name==='熔岩裂隙'?560:art.speed*art.life/1000
+          const reach=art.spellId==='lavaRift'?560:art.speed*art.life/1000
           const end=landing(s,me,along(origin,angle,reach),reach+art.range)
           circle(a,g,origin,art.r,light)
           for(let i=0;i<dist(origin,end);i+=32)trace(a,g,along(origin,angle,i),along(origin,angle,i+16),light,2)
-        } else if (['射线', '飞弹'].includes(art.form)) {
+        } else if (['ray', 'missile'].includes(art.form)) {
           for (let i = 0; i < art.range; i += 21)
             trace(a, g, along(me, angle, i), along(me, angle, Math.min(art.range, i + 12)), light, 2)
         } else {
-          const q = { ...me, r: art.form === '闪现' ? 24 : 0 }
-          if (art.form === '闪现') move(s, q, target, art.range, true)
+          const q = { ...me, r: art.form === 'blink' ? 24 : 0 }
+          if (art.form === 'blink') move(s, q, target, art.range, true)
           else if (art.range) Object.assign(q, landing(s, me, target, art.range))
-          circle(a, g, q, art.form === '盾' ? 32 : Math.max(24, art.r), light)
+          circle(a, g, q, art.form === 'shield' ? 32 : Math.max(24, art.r), light)
         }
       }
     }
@@ -583,7 +684,7 @@ export class Vault {
     this.pulses = this.pulses.filter((v) => t - v.start < duration(v.form))
     for (const v of this.pulses) {
       const k = clamp((t - v.start) / duration(v.form))
-      const global = v.form === '减半' || v.form === '均衡'
+      const global = v.form === 'halve' || v.form === 'balance'
       // Keep the projected field and its 3D debris together when the caster is off camera.
       let source = v
       if (global) {
@@ -595,13 +696,13 @@ export class Vault {
       const tint = ritualColor[v.form]
       if (tint && (this.visible(v) || v.targets.some((q) => this.visible(q)))) {
         const loc =
-          v.form === '湮灭' ? (v.targets[0] ?? v) : global ? source : this.visible(v, 0) ? v : this.center
-        if (v.form === '减半' || v.form === '均衡' || (v.form === '湮灭' && v.targets.length))
+          v.form === 'annihilate' ? (v.targets[0] ?? v) : global ? source : this.visible(v, 0) ? v : this.center
+        if (v.form === 'halve' || v.form === 'balance' || (v.form === 'annihilate' && v.targets.length))
           this.pipeline.add(
             v.form,
             loc,
             g(loc),
-            v.form === '减半' ? 585 : v.form === '均衡' ? Math.min(650, this.extent * 1.48, this.extent * cam.aspect * 1.3) : 229,
+            v.form === 'halve' ? 585 : v.form === 'balance' ? Math.min(650, this.extent * 1.48, this.extent * cam.aspect * 1.3) : 229,
             k,
             cam,
           )
@@ -612,9 +713,9 @@ export class Vault {
     }
     for (const h of this.hits) {
       const k = (t - h.start) / 0.48
-      if (h.projectile === '熔岩弹' || h.projectile === '碎冰岩弹')
-        shatter(a.local(h.x, g(h), h.y), k, h.projectile === '熔岩弹')
-      if (h.element === '火' && h.n >= 18) this.pipeline.add('爆炸', h, g(h), Math.min(126, 50 + h.n), k, cam)
+      if (h.projectile === 'lavaBolt' || h.projectile === 'iceRockBolt')
+        shatter(a.local(h.x, g(h), h.y), k, h.projectile === 'lavaBolt')
+      if (h.element === 'F' && h.n >= 18) this.pipeline.add('explosion', h, g(h), Math.min(126, 50 + h.n), k, cam)
       if (h.blocked) circle(a, g, h, 32 + (h.broken ? 52 : 12) * k, '#ffe39a', 0, tau * (1 - k))
       if (h.dead || h.broken)
         for (let i = 0; i < 10; i++) {
@@ -635,12 +736,17 @@ export class Vault {
     }
     this.bursts = this.bursts.filter((b) => b.end > t * 1000)
     for (const b of this.bursts) scatter(a, g, b, b.element, clamp(1 - (b.end - t * 1000) / 470))
-    this.snow.update(t, weather?.kind === '雪', x, g(this.center), z, this.extent, w / h, d)
-    if (weather?.kind !== '雪')
+    this.snow.update(t, weather?.kind === 'snow', x, centerHeight, z, this.extent, w / h, d)
+    if (weather?.kind !== 'snow') {
+      // Weather gems are unlit, opaque and never cast shadows.
+      this.view.setFromProjectionMatrix(this.projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
+      this.particle.radius = rain ? 11 : 3
       for (let i = 0; i < (rain ? 260 : 132); i++) {
         const u = (((i * 0.618 + t * 0.016) % 1) - 0.5) * 2000,
           v = (((i * 0.4137) % 1) - 0.5) * 1700
         const h = ((((i * 0.754 - t * (rain ? 1.35 : 0.042)) % 1) + 1) % 1) * 410
+        this.particle.center.set(x + u, h, z + v)
+        if (!this.view.intersectsSphere(this.particle)) continue
         const size = rain ? 0.85 : 1.1 + 0.65 * Math.sin(i + t * 3)
         a.put(
           'gem',
@@ -657,6 +763,7 @@ export class Vault {
           'fire',
         )
       }
+    }
     a.flush()
     this.pipeline.render(scene, cam)
   }

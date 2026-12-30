@@ -15,16 +15,17 @@ export function circle(a: Studio, g: Ground, p: Pt, r: number, c: string, start 
 export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number, bodies: readonly (Pt & { id: string })[]) {
   const { angle, a: art } = f,
     { form, r, range } = art
-  const key = form === '喷射' && f.code ? f.code.at(-1)! : (Object.keys(art.hit)[0] ?? '盾')
-  const c = f.enemy ? '#ff5239' : art.name === '黑洞' ? '#b683ff' : (colors[key] ?? light)
+  const key = form === 'spray' && f.code ? f.code.at(-1)! : (Object.keys(art.hit)[0] ?? 'S')
+  const c = f.enemy ? '#ff5239' : art.spellId === 'blackHole' ? '#b683ff' : (colors[key] ?? light)
   const accent =
-    art.name === '寒冰长矛' ? light : (colors[[...(f.code ?? '')].find((x) => x !== key) ?? ''] ?? light)
+    art.spellId === 'frostLance' ? light : (colors[[...(f.code ?? '')].find((x) => x !== key) ?? ''] ?? light)
   const p = a.local(f.x, g(f), f.y),
     age = (clock - f.born) / Math.max(1, art.life)
+  if(art.spellId==='meteor'&&clock<f.born-700)return
   if (clock < f.born) {
-    if (art.name === '陨石'||art.name==='天体坠落') {
+    if (art.spellId === 'meteor'||art.spellId==='celestialFall') {
       const h = 32 + 365 * Math.max(0, -age)
-      if(art.name==='天体坠落')p('rock','#fff296',0,h,0,97,106,97,t,t*3,0,'magma')
+      if(art.spellId==='celestialFall')p('rock','#fff296',0,h,0,97,106,97,t,t*3,0,'magma')
       p('rock', '#ffffff', 0, h, 0, 41, 44, 41, t, t * 3, 0, 'magma')
       for (let i = 0; i < 5; i++)
         p('halo', '#ffac52', Math.sin(i) * 24, h + 59, Math.cos(i) * 24, 44, 114 + 18 * Math.sin(t * 15 + i), 1, 0, .1 * Math.sin(t * 7 + i), -.55, 'plume')
@@ -35,12 +36,14 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
     return
   }
   if(invocation(a.local(f.x,g(f),f.y,Math.PI/2-angle),f,t,age))return
-  if (form === '射线') {
+  if (form === 'ray') {
     for (let i = 1; i < f.lines.length; i++) {
       const u = f.lines[i - 1]!,
         v = f.lines[i]!
-      if (art.name === '生命烈焰' || art.name === '冻结水流') {
-        braidedRay(a, g, u, v, art.name === '生命烈焰', t)
+      const spark=a.local(v.x,g(v)+39,v.y,t*4)
+      spark('rock',light,0,0,0,6,11,6,t,t,0)
+      if (art.spellId === 'lifeFlame' || art.spellId === 'freezingStream') {
+        braidedRay(a, g, u, v, art.spellId === 'lifeFlame', t)
         continue
       }
       const n = Math.ceil(dist(u, v) / 26)
@@ -51,8 +54,8 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
           dir(u, v) + 1.57,
           j === n ? 0 : Math.sin(j * 61 + t * 39) * 4,
         )
-        trace(a, g, prev, q, c, r * 1.65, 26, 'shine')
-        trace(a, g, prev, q, c, Math.max(5, r * 0.57), 26)
+        trace(a, g, prev, q, c, r * 1.65 * .8**(i-1), 26, 'shine')
+        trace(a, g, prev, q, c, Math.max(5, r * 0.57 * .8**(i-1)), 26)
         if (j % 2 === 0) {
           const theta = j * 0.84 - t * 9
           const bit = a.local(q.x, g(q) + 26, q.y, Math.PI / 2 - dir(u, v))
@@ -67,14 +70,14 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
         prev = q
       }
     }
-  } else if (form === '飞弹') {
-    if (art.name === '熔岩弹' || art.name === '寒冰长矛' || art.name === '碎冰岩弹') {
+  } else if (form === 'missile') {
+    if (art.spellId === 'lavaBolt' || art.spellId === 'frostLance' || art.spellId === 'iceRockBolt') {
       // Anchor the discharge to the muzzle even as the projectile moves away.
       const u = (clock - f.born) / 290
       if (u < 1) {
         const origin = along(f, angle, -f.travel)
         const flash = a.local(origin.x, g(origin) + 26, origin.y, Math.PI / 2 - angle)
-        const molten = art.name === '熔岩弹'
+        const molten = art.spellId === 'lavaBolt'
         glow(flash, molten ? '#ff832a' : '#95efff', 0, 0, 0, 83 * (1 - u))
         for (let i = 0; i < 10; i++) {
           const theta = i * 2.4
@@ -87,24 +90,24 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
       }
     }
     const shell = a.local(f.x, g(f) + 26, f.y, Math.PI / 2 - angle)
-    if (art.name === '熔岩弹') {
+    if (art.spellId === 'lavaBolt') {
       lava(shell, f.travel, t, r)
       return
     }
-    if (art.name === '碎冰岩弹') shell('rock', '#455372', 0, 0, 0, r, r, r * 1.3, t, t * 4)
-    if (art.name === '寒冰长矛') {
+    if (art.spellId === 'iceRockBolt') shell('rock', '#455372', 0, 0, 0, r, r, r * 1.3, t, t * 4)
+    if (art.spellId === 'frostLance') {
       shell('gem', '#38bfff', 0, 0, 0, 9, 9, 68, 0, 0, 0, 'fire')
       for (const sign of [-1, 1]) {
         shell('gem', '#9cffff', sign * 9, 0, 9, 5, 6, 26, -sign * .39, 0, 0, 'fire')
         shell('gem', '#87eaff', sign * 12, 0, -42, 1, 1, 28, 0, 0, 0, 'fire')
       }
     }
-    const spear = art.name === '寒冰长矛' || art.name === '霜针'
+    const spear = art.spellId === 'frostLance' || art.spellId === 'frostNeedle'
     if (spear) shell('gem', light, 0, 0, 13, 8, 8, 48, 0, 0, 0, 'fire')
     else
       for (let i = 0; i < 6; i++) {
         const theta = t * 6 + (i * tau) / 6
-        const ice = art.name === '碎冰岩弹'
+        const ice = art.spellId === 'iceRockBolt'
         shell(
           ice ? 'gem' : 'rock',
           ice ? (i % 2 ? '#b8ffff' : '#4798cc') : i % 2 ? accent : '#643f40',
@@ -127,15 +130,15 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
         tail('gem', light, 0, 0, 0, r, r, r * 1.4, 0, 0, 0, 'fire')
         glow(tail, c, 0, 0, 0, 3 * r)
       } else {
-        const element = spear ? '冰' : (f.code?.[i % f.code.length] ?? key)
+        const element = spear ? 'I' : (f.code?.[i % f.code.length] ?? key)
         mote(tail, element, Math.sin(i * 2.4 + t * 8) * z * 16, 0, 0, size * 0.67, t * 5 + i, -1.57)
       }
     }
     p('mist', c, 0, 4, 0, 6 * r, 1, 6 * r, 0, 0, 0, 'aura')
-  } else if (form === '喷射' || form === '爪') {
+  } else if (form === 'spray' || form === 'claw') {
     const half = (r * Math.PI) / 360
     circle(a, g, f, range, c, angle - half, half * 2)
-    if (form === '喷射') stream(a, g, f, key, t)
+    if (form === 'spray') stream(a, g, f, key, t)
     else
       for (let i = 0; i < 3; i++) {
         const d = range * (0.52 + i * 0.2)
@@ -144,11 +147,11 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
       }
   } else if (r > 0) {
     circle(a, g, f, r, c)
-    if (art.name === '黑洞') return infall(p, r, age)
+    if (art.spellId === 'blackHole') return infall(p, r, age)
     p('disc', c, 0, 3.3, 0, r, 1, r, 0, 0, 0, 'pool')
     p('mist', c, 0, 4, 0, r * 1.5, 1, r * 1.5, 0, 0, 0, 'aura')
-    if (art.name === '连锁治疗' || art.name === '导电水链') {
-      const heal = art.name === '连锁治疗'
+    if (art.spellId === 'chainHeal' || art.spellId === 'conductiveChain') {
+      const heal = art.spellId === 'chainHeal'
       const u = (clock - f.born) % 350 / 350
       const radius = r * Math.sqrt(u)
       p('mist', heal ? '#76ffae' : '#7acfff', 0, 5, 0, radius, 1, radius, 0, 0, 0, 'foam')
@@ -171,11 +174,11 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
       return
     }
     signature(a, g, f, t, age, c)
-    if (['重力井', '蒸汽云', '火焰环', '雷击术', '雷暴领域', '生命之泉', '潮汐冲击', '逆潮'].includes(art.name)) return
+    if (['gravityWell', 'steamCloud', 'fireRing', 'lightningStrike', 'stormField', 'lifeSpring', 'tidalSurge', 'reverseTide'].includes(art.spellId)) return
     for (let i = 0; i < 26; i++) {
       const z = art.life < 400 ? Math.min(age, 1) : (t + i * 0.618) % 1,
         q = along(f, i * 1.83, r * (0.25 + 0.72 * z))
-      const h = key === '生' ? 65 * z : Math.sin(z * Math.PI) * 32
+      const h = key === 'L' ? 65 * z : Math.sin(z * Math.PI) * 32
       mote(
         a.local(q.x, g(q), q.y),
         key,
@@ -184,7 +187,7 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
         0,
         4 * Math.sin(z * Math.PI),
         i + t * 2,
-        key === '生' ? 0.76 : 0,
+        key === 'L' ? 0.76 : 0,
       )
     }
   }
@@ -202,18 +205,18 @@ export function parchment(a: Studio, q: Pt, y: number, t: number, progress: numb
   p('gem', '#ff6054', 0, 2, 5, 5, 8, 3, 0, 0, -0.64, 'fire')
 }
 export function release(a: Studio, g: Ground, v: Pulse, k: number, visible: (q: Pt) => boolean = () => true) {
-  if (['减半', '均衡', '湮灭'].includes(v.form)) return scrollRelease(a, g, v, k, visible)
-  const warp = v.form === '闪现'
+  if (['halve', 'balance', 'annihilate'].includes(v.form)) return scrollRelease(a, g, v, k, visible)
+  const warp = v.form === 'blink'
   const key =
-    v.form === '盾'
-      ? (v.code.replaceAll('盾', '').at(-1) ?? '盾')
-      : v.form === '雪'
-        ? '冰'
-        : v.form === '雨'
-          ? '水'
-          : warp || v.form === '加速'
-            ? '雷'
-            : '生'
+    v.form === 'shield'
+      ? (v.code.replaceAll('S', '').at(-1) ?? 'S')
+      : v.form === 'snow'
+        ? 'I'
+        : v.form === 'rain'
+          ? 'W'
+          : warp || v.form === 'haste'
+            ? 'T'
+            : 'L'
   const c = colors[key]!,
     fade = 1 - k
   for (const q of warp ? [v.from, v] : [v]) {
@@ -223,12 +226,12 @@ export function release(a: Studio, g: Ground, v: Pulse, k: number, visible: (q: 
     glow(p, c, 0, 30, 0, 89 * fade)
     for (let i = 0; i < 16; i++) {
       const theta = (i * tau) / 16 + (warp ? k * 3 : k)
-      const d = key === '生' ? 25 + 22 * Math.sin(k * Math.PI) : 38
-      const h = v.form === '消除' ? 96 * fade : 12 + 92 * k
+      const d = key === 'L' ? 25 + 22 * Math.sin(k * Math.PI) : 38
+      const h = v.form === 'cleanse' ? 96 * fade : 12 + 92 * k
       mote(p, key, Math.cos(theta) * d, h, Math.sin(theta) * d, 7 * fade, theta, k + 0.32)
     }
   }
-  if (v.form === '复活')
+  if (v.form === 'revive')
     for (const q of v.targets) {
       const p = a.local(q.x, g(q), q.y)
       p('drum', c, 0, 90, 0, 24 * fade, 180, 24 * fade, 0, 0, 0, 'pool')
@@ -252,9 +255,9 @@ export function release(a: Studio, g: Ground, v: Pulse, k: number, visible: (q: 
     }
 }
 function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: string) {
-  const { name, r } = f.a,
+  const { spellId: name, r } = f.a,
     p = a.local(f.x, g(f), f.y)
-  if (name === '重力井') {
+  if (name === 'gravityWell') {
     // Each stone lifts on its own, accelerates inward, then drops into the well.
     const elapsed = k * f.a.life / 1000
     spiral(p, r, elapsed, Math.min(1, k * 12, (1 - k) * 10))
@@ -270,17 +273,17 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
       p('mist', '#160f21', x, 4, z, size * 2, 1, size * 2, 0, 0, 0, 'shade')
     }
     glow(p, c, 0, 14, 0, 49 + 24 * Math.sin(elapsed * 7))
-  } else if (name === '雷暴领域' || name === '雷击术') {
+  } else if (name === 'stormField' || name === 'lightningStrike') {
     lightning(a, g, f, k * f.a.life)
-  } else if (name === '蒸汽云') {
+  } else if (name === 'steamCloud') {
     for (let i = 0; i < 14; i++) {
       const u = (i * 0.618 + t * 0.56) % 1,
         q = along(f, i * 1.93, r * (0.4 + u * 0.44))
       const size = (48 + 38 * u) * Math.sin(u * Math.PI)
       a.put('halo', u < .3 ? '#ffc098' : '#dffaff', q.x + u * 22, g(q) + u * 70, q.y, size, size * 1.2, 1, 0, i + u * 1.5, -.94, 'steam')
     }
-  } else if (name === '陨石' || name === '遗迹烈焰') {
-    if (name === '陨石') {
+  } else if (name === 'meteor' || name === 'ruinFlame') {
+    if (name === 'meteor') {
       const rise = Math.sin(Math.PI * Math.sqrt(k))
       for (let i = 0; i < 10; i++) {
         const theta = i * tau / 10 + .12 * Math.sin(i * 4)
@@ -308,14 +311,14 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
         k * 6,
       )
     }
-  } else if (name === '逆潮' || name === '潮汐冲击' || name === '生命之泉') {
-    const spring = name === '生命之泉'
+  } else if (name === 'reverseTide' || name === 'tidalSurge' || name === 'lifeSpring') {
+    const spring = name === 'lifeSpring'
     for (let i = 0; i < 3; i++) {
       const crest = (k * (spring ? 1 : 5) + i / 3) % 1
-      const radius = r * (name === '逆潮' ? 1 - k : crest) * 1.13
+      const radius = r * (name === 'reverseTide' ? 1 - k : crest) * 1.13
       p('mist', spring ? '#85ffcb' : '#7ceaff', 0, 5 + i * 3, 0, radius, 1, radius, i * 2, 0, 0, 'foam')
     }
-    if (name === '潮汐冲击') wave(p, r * .94, k * 5 % 1, 24)
+    if (name === 'tidalSurge') wave(p, r * .94, k * 5 % 1, 24)
     if (spring) {
       fountain(p, r, k)
       for (let i = 0; i < 36; i++) {
@@ -327,8 +330,8 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
         p('drop', '#baffec', Math.sin(theta) * d, h, Math.cos(theta) * d, w * .42, w, w * .42, theta, 0, u * Math.PI, 'fire')
       }
     }
-  } else if (name === '火焰环' || name === '熔壳爆裂') {
-    const burst = name === '熔壳爆裂'
+  } else if (name === 'fireRing' || name === 'shellBlast') {
+    const burst = name === 'shellBlast'
     for (let i = 0; i < 28; i++) {
       const u = burst ? k : Math.min(1, k * 15)
       const theta = i * tau / 28
@@ -341,7 +344,7 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
       }
       a.put('halo', '#ffad54', q.x, g(q) + h * .65, q.y, 33, h * 1.65, 1, 0, .25 * Math.sin(theta), -.76, 'plume')
     }
-  } else if (name === '生命屏障') {
+  } else if (name === 'lifeBarrier') {
     const fade = Math.min(1, k * 12, (1 - k) * 12)
     p('wire', '#ffda71', 0, 5, 0, r * .94, 70 * fade, r * .94, 0, 0, 0, 'fire')
     for (let i = 0; i < 14; i++) {

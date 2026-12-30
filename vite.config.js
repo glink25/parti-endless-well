@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { viteSingleFile } from 'vite-plugin-singlefile'
-import { verify, zipRoom } from './scripts/room.mjs'
+import { normalizeWorker, verify, zipRoom } from './scripts/room.mjs'
 
 const manifest = 'parti.room.json'
 const room = JSON.parse(readFileSync(manifest))
@@ -10,6 +10,7 @@ const sdk = '@parti/worker-sdk'
 
 export default {
   base: './',
+  define: { 'import.meta.env.VITE_I18N_WARN': JSON.stringify(String(process.argv.includes('--watch'))) },
   build: { target: 'es2022', assetsInlineLimit: 0, emptyOutDir: true },
   plugins: [
     room.packageMode === 'blob' && viteSingleFile(),
@@ -25,12 +26,12 @@ export default {
         const worker = await build({
           entryPoints: ['game/worker.ts'],
           bundle: true, write: false, metafile: true,
-          format: 'esm', target: 'es2022', external: [sdk], minify: false,
+          format: 'esm', target: 'es2022', external: [sdk], minifyWhitespace: true,
         })
         for (const path of Object.keys(worker.metafile.inputs)) this.addWatchFile(resolve(path))
-        const code = worker.outputFiles[0].text.replace(
-          /export\s*\{\s*([\w$]+)\s+as\s+default\s*\};?\s*$/, 'export default $1;\n',
-        )
+        // Keep the SDK binding and default export in the form expected by the Parti loader.
+        const code = normalizeWorker(worker.outputFiles[0].text)
+        if (!code.includes('export default defineRoom(')) this.error('Worker 默认导出格式异常')
         this.emitFile({ type: 'asset', fileName: current.entry.worker, source: code })
       },
       writeBundle() {

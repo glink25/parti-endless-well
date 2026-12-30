@@ -10,7 +10,7 @@ import {
   type Chamber,
   type RoomState,
 } from './shared'
-export function randomStream(s: RoomState, index: number, salt: number) {
+export function randomStream(s: Pick<RoomState, 'seed' | 'level'>, index: number, salt: number) {
   let seed = (s.seed ^ Math.imul(s.level, 31337) ^ Math.imul(index + 1, 0x9e3779b1) ^ salt) >>> 0
   return () => {
     seed = (seed + 0x6d2b79f5) >>> 0
@@ -19,7 +19,24 @@ export function randomStream(s: RoomState, index: number, salt: number) {
     return ((v ^ (v >>> 14)) >>> 0) / 4294967296
   }
 }
-export const regionCount = 5
+const regions = ['corruptedForest', 'sunkenRuins', 'dungeon', 'snowForest', 'sunTemple'] as const
+export const regionCount = regions.length
+
+export function expeditionRegions(seed: number) {
+  // Use one stream for the entire run, independent of the current floor and combat rolls.
+  const roll = randomStream({ seed, level: 0 }, 0, 937)
+  const pool = regions.map((_, index) => index)
+  return floors.map(() => pool.splice(Math.floor(roll() * pool.length), 1)[0]!)
+}
+
+export function sceneRegion(s: RoomState) {
+  return s.training?.region ?? expeditionRegions(s.seed)[s.level]!
+}
+
+export function sceneName(s: RoomState) {
+  return regions[sceneRegion(s)]!
+}
+
 export function enter(s: RoomState, p: Body, i: number) {
   const r = s.rooms[s.current]!
   Object.assign(p, {
@@ -48,14 +65,14 @@ export function stage(s: RoomState) {
   s.stock = []
   s.drops = []
   const layouts = [
-    ['开阔厅', 1200, 900, '岩柱'],
-    ['长廊', 1400, 820, '岩柱'],
-    ['分隔厅', 1400, 960, '符墙'],
-    ['台地', 1350, 1050, '高台'],
-    ['双壁关', 1280, 970, '符墙'],
-    ['回廊庭', 1500, 1080, '岩柱'],
-    ['错石阵', 1420, 990, '岩柱'],
-    ['哨塔关', 1450, 1060, '高台'],
+    ['openHall', 1200, 900, 'pillar'],
+    ['corridor', 1400, 820, 'pillar'],
+    ['dividedHall', 1400, 960, 'runeWall'],
+    ['plateau', 1350, 1050, 'tower'],
+    ['twinWalls', 1280, 970, 'runeWall'],
+    ['courtyard', 1500, 1080, 'pillar'],
+    ['stones', 1420, 990, 'pillar'],
+    ['watchtower', 1450, 1060, 'tower'],
   ] as const
   delete s.weather
   delete s.triggers
@@ -67,29 +84,29 @@ export function stage(s: RoomState) {
     const [label, width, height, kind] =
       i === 0
         ? s.training
-          ? (['训练场', 1160, 850, '空'] as const)
-          : (['起点', 620, 510, '起点'] as const)
+          ? (['training', 1160, 850, 'empty'] as const)
+          : (['start', 620, 510, 'start'] as const)
         : i === floor.size
-          ? (['首领', 1550, 1200, '空'] as const)
+          ? (['boss', 1550, 1200, 'empty'] as const)
           : available.splice(Math.floor(roll() * available.length), 1)[0]!
     const w = width + Math.floor(roll() * 100),
       h = height + Math.floor(roll() * 100)
     const x = prev ? prev.x + prev.w / 2 + w / 2 + 660 + Math.floor(roll() * 330) : 600,
       y = 1000
     const f = {
-      kind: label === '开阔厅' && roll() < 0.5 ? '空' : kind,
+      kind: label === 'openHall' && roll() < 0.5 ? 'empty' : kind,
       x: x + (roll() - 0.5) * w * 0.32,
       y: y + (roll() < 0.5 ? -1 : 1) * (180 + roll() * 65),
-      r: kind === '高台' ? 88 : 62,
+      r: kind === 'tower' ? 88 : 62,
       at: 0,
     }
     if (!i) Object.assign(f, { x, y, r: 135 })
     const extras: Chamber['extras'] = []
     const flank = Math.sign(f.y - y)
-    if (label === '双壁关') {
+    if (label === 'twinWalls') {
       Object.assign(f, { x, y: y + 205 })
       extras.push({ ...f, y: y - 205 })
-    } else if (label === '回廊庭') {
+    } else if (label === 'courtyard') {
       Object.assign(f, { x: x - 265, y: y - 200 })
       for (const [dx, dy] of [
         [265, -200],
@@ -97,26 +114,26 @@ export function stage(s: RoomState) {
         [265, 200],
       ] as const)
         extras.push({ ...f, x: x + dx, y: y + dy })
-    } else if (label === '错石阵') {
+    } else if (label === 'stones') {
       Object.assign(f, { x, y: y - flank * 180, r: 82 })
       for (const dx of [-300, 300]) extras.push({ ...f, x: x + dx, y: y + flank * 170, r: 55 })
-    } else if (label === '哨塔关') {
+    } else if (label === 'watchtower') {
       Object.assign(f, { x: x + 165 })
-      extras.push({ ...f, kind: '符墙', x: x - 160, y: y - flank * 225 })
+      extras.push({ ...f, kind: 'runeWall', x: x - 160, y: y - flank * 225 })
     }
     const elite = floor.elites.includes(i)
-    const pool = ['常规遭遇', '伏击', '怪物巢穴', '元素失控', '狩猎', '兽潮'].filter(
+    const pool = ['standard', 'ambush', 'monsterNest', 'unstableElements', 'hunt', 'horde'].filter(
       (x) => x !== prev?.encounter,
     )
     const encounter =
-      !i || label === '首领'
+      !i || label === 'boss'
         ? undefined
         : elite
           ? s.level && i > 4
-            ? '双精英'
-            : '精英护卫'
+            ? 'elitePair'
+            : 'escort'
           : i === 1 && !s.level
-            ? '常规遭遇'
+            ? 'standard'
             : pool[Math.floor(roll() * pool.length)]
     const room: Chamber = {
       floor: s.level,
@@ -166,9 +183,9 @@ export function landing(s: RoomState, p: Body, target: Pt, range: number) {
 }
 export function terrainBlock(s: RoomState, p: Pt, r: number) {
   const blocks = (f: Chamber['feature']) =>
-    f.kind === '岩柱' || f.kind === '高台'
+    f.kind === 'pillar' || f.kind === 'tower'
       ? dist(f, p) < f.r + r
-      : f.kind === '符墙' && Math.abs(f.x - p.x) < 21 + r && Math.abs(f.y - p.y) < 110 + r
+      : f.kind === 'runeWall' && Math.abs(f.x - p.x) < 21 + r && Math.abs(f.y - p.y) < 110 + r
   return s.rooms.some((room) => blocks(room.feature) || room.extras.some(blocks))
 }
 export function solid(s: RoomState, p: Pt, r: number, skip = '') {
@@ -179,7 +196,7 @@ export function solid(s: RoomState, p: Pt, r: number, skip = '') {
         u.id !== skip &&
         u.expires &&
         u.hp > 0 &&
-        (u.kind === '地刺' || u.kind === '凝岩'
+        (u.kind === 'spike' || u.kind === 'solidRock'
           ? dist(u, p) < r + u.r
           : Math.abs(p.x - u.x) < 18 + r && Math.abs(p.y - u.y) < 70 + r),
     )
@@ -204,7 +221,7 @@ export function move(s: RoomState, p: Body, target: Pt, length: number, straight
   for (let d = 0; d < n; d += 8) {
     const q = along(p, a, Math.min(8, n - d))
     const next = (straight ? [q] : [q, { x: q.x, y: p.y }, { x: p.x, y: q.y }]).find(
-      (t) => dist(t, p) > 0.00001 && open(s, t, p.r, p.room, p.kind !== '巫师'),
+      (t) => dist(t, p) > 0.00001 && open(s, t, p.r, p.room, p.kind !== 'mage'),
     )
     if (!next) break
     Object.assign(p, next)

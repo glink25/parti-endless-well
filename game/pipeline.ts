@@ -7,7 +7,7 @@ import type { Pt } from './shared'
 const plane = new T.PlaneGeometry(2, 2)
 const screenCamera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
 const target = (depthBuffer = false) => new T.WebGLRenderTarget(1, 1, { depthBuffer })
-const modes = { 黑洞: 0, 减半: 1, 均衡: 2, 湮灭: 3, 爆炸: 4 }
+const modes = { blackHole: 0, halve: 1, balance: 2, annihilate: 3, explosion: 4 }
 type Mode = keyof typeof modes
 const project = new T.Vector3()
 export class Pipeline {
@@ -66,11 +66,11 @@ export class Pipeline {
     this.count = this.budget = 0
     this.lens.set(0, 0, 0, 0)
     for (const m of this.pool) m.visible = false
-    weatherMix.x = Math.max(weatherMix.x * Math.exp(-0.68 * dt), weather === '雨' ? rainSoak(rainAge) : 0)
+    weatherMix.x = Math.max(weatherMix.x * Math.exp(-0.68 * dt), weather === 'rain' ? rainSoak(rainAge) : 0)
     weatherMix.y = T.MathUtils.damp(
       weatherMix.y,
-      weather === '雪' ? 1 : 0,
-      weather === '雪' ? 0.75 : 1.15,
+      weather === 'snow' ? 1 : 0,
+      weather === 'snow' ? 0.75 : 1.15,
       dt,
     )
     if (weatherMix.x < 0.002) weatherMix.x = 0
@@ -107,7 +107,7 @@ export class Pipeline {
     return mesh
   }
   add(mode: Mode, q: Pt, y: number, r: number, k: number, camera: T.PerspectiveCamera) {
-    if (k < 0 || k >= 1 || this.count >= 10 || (mode === '爆炸' && this.count >= 6)) return
+    if (k < 0 || k >= 1 || this.count >= 10 || (mode === 'explosion' && this.count >= 6)) return
     project.set(q.x, y, q.y)
     const distance = camera.position.distanceTo(project)
     project.project(camera)
@@ -115,7 +115,7 @@ export class Pipeline {
       rx = ry / camera.aspect
     if (Math.abs(project.x) > 1 + rx * 2.5 || Math.abs(project.y) > 1 + ry * 2.5 || project.z > 1) return
     const cost = Math.min(1, rx * ry * 4)
-    if (mode === '爆炸' && this.budget + cost > 2.8) return
+    if (mode === 'explosion' && this.budget + cost > 2.8) return
     this.budget += cost
     const mesh = this.pool[this.count] ?? this.layer()
     this.count++
@@ -128,7 +128,7 @@ export class Pipeline {
     u.seconds!.value = this.time % 4096
     u.reduced!.value = Number(this.reduced.matches)
     u.planes!.value.set(camera.near, camera.far)
-    if (mode === '黑洞' && rx > this.lens.z)
+    if (mode === 'blackHole' && rx > this.lens.z)
       this.lens.set(0.5 + project.x * 0.5, 0.5 + project.y * 0.5, rx, ry)
     if (impactWindow(mode, r, k) && this.time - this.flash > 1.25) this.flash = this.time
   }
@@ -141,10 +141,12 @@ export class Pipeline {
     const { width, height } = gl.domElement
     const w = Math.ceil(width / this.scale),
       h = Math.ceil(height / this.scale)
-    this.world.setSize(width, height)
-    this.fx.setSize(w, h)
-    this.horizontal.setSize(Math.ceil(w / 2), Math.ceil(h / 2))
-    this.vertical.setSize(this.horizontal.width, this.horizontal.height)
+    if (this.world.width !== width || this.world.height !== height) this.world.setSize(width, height)
+    if (this.fx.width !== w || this.fx.height !== h) {
+      this.fx.setSize(w, h)
+      this.horizontal.setSize(Math.ceil(w / 2), Math.ceil(h / 2))
+      this.vertical.setSize(this.horizontal.width, this.horizontal.height)
+    }
     for (let i = 0; i < this.count; i++) this.pool[i]!.material.uniforms.resolution!.value.set(w, h)
     gl.setRenderTarget(this.world)
     gl.render(scene, camera)

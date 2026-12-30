@@ -4,18 +4,18 @@ import { colors } from './elements'
 type Place = ReturnType<Studio['local']>
 export function aura(p: Place, u: Body, t: number) {
   const r = u.r * 1.65
-  if (u.flags.水泡 || u.flags.冰棺) {
-    const c = u.flags.冰棺 ? '#79faff' : '#ac92ff'
+  if (u.flags.bubble || u.flags.iceCoffin) {
+    const c = u.flags.iceCoffin ? '#79faff' : '#ac92ff'
     const h = r + 11 + Math.sin(t * 4) * 5
     p('rock', c, 0, h, 0, r, r * 1.12, r, t * 0.3, 0, 0, 'pool')
     for (let i = 0; i < 3; i++) p('wire', c, 0, h, 0, r, r, r, t * 0.8 + i, 0, i * 0.85, 'shine')
     p('gem', light, -r * 0.45, h + r * 0.71, r * 0.48, 5, 10, 3, 0, -0.65, 0, 'fire')
-    if (u.flags.冰棺)
+    if (u.flags.iceCoffin)
       for (let i = 0; i < 7; i++)
         p('gem', '#97eaff', Math.sin(i * 2.4) * r, 13, Math.cos(i * 2.4) * r, 8, 23, 8, i)
   }
-  if (u.flags.反射 || u.flags.地佑 || u.flags.荆棘 || u.flags.化身 || u.flags.涅槃 || u.flags.链接) {
-    const c = u.flags.反射 ? '#92edff' : u.flags.涅槃 ? '#ff7644' : u.flags.链接 ? '#73ffbd' : gold
+  if (u.flags.reflect || u.flags.earthBlessing || u.flags.thorns || u.flags.avatarBuff || u.flags.phoenix || u.flags.link) {
+    const c = u.flags.reflect ? '#92edff' : u.flags.phoenix ? '#ff7644' : u.flags.link ? '#73ffbd' : gold
     p('wire', c, 0, 36, 0, r, r, r, t, 0, 0.52, 'fire')
     for (let i = 0; i < 8; i++) {
       const a = (i * tau) / 8 + t
@@ -26,7 +26,7 @@ export function aura(p: Place, u: Body, t: number) {
         36 + Math.cos(a) * 19,
         Math.cos(a) * r,
         4,
-        u.flags.荆棘 ? 14 : 7,
+        u.flags.thorns ? 14 : 7,
         5,
         a,
         0,
@@ -35,7 +35,7 @@ export function aura(p: Place, u: Body, t: number) {
       )
     }
   }
-  if (u.flags.失衡)
+  if (u.flags.stagger)
     for (let i = 0; i < 4; i++)
       p(
         'gem',
@@ -53,17 +53,27 @@ export function aura(p: Place, u: Body, t: number) {
       )
 }
 export function invocation(p: Place, f: Effect, t: number, age: number) {
-  const { name, r } = f.a
+  const { spellId: name, r } = f.a
   const a = t * 5
   const fade = Math.max(0.01, Math.min(1, age * 9, (1 - age) * 7))
-  if (name === '时空回溯' || name === '时间缓流') {
+  if(name==='flare'||name==='undercurrent'){
+    const sun=name==='flare',color=sun?'#ff9e36':'#84eeff'
+    for(let i=0;i<12;i++){
+      const theta=i*tau/12+a
+      p(sun?'gem':'drop',color,r*.8*Math.cos(theta),sun?32:9,r*.8*Math.sin(theta),7,sun?28:8,16,theta,0,.6,'fire')
+    }
+    if(sun)p('rock','#ff5424',0,38,0,41,41,41,t,t,0,'magma')
+    p('disc',color,0,2,0,r,1,r,0,0,0,'pool')
+    return true
+  }
+  if (name === 'rewind' || name === 'slowTime') {
     for (let i = 0; i < 12; i++) {
       const b = (i * tau) / 12 - age * tau
       p('gem', gold, Math.sin(b) * r, 11, Math.cos(b) * r, 3, 4, 11, b, 0, 0, 'fire')
     }
     for (const side of [-1, 1])
       p('spike', '#ac8aff', 0, 48 + side * 14, 0, 19, 28, 19, 0, side === 1 ? Math.PI : 0, 0, 'shine')
-  } else if (name === '龙卷风') {
+  } else if (name === 'tornado') {
     for (let i = 0; i < 54; i++) {
       const v = i / 54,
         b = v * tau * 3.35 - a * 1.9,
@@ -75,7 +85,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
       p('gem', i % 4 ? c : light, x, h, z, w * 0.59, 7 + v * 10, 5, b, -0.18, 0, 'shine')
       if (!(i % 6))
         p(
-          f.imbue?.includes('雷') ? 'bolt' : f.imbue?.includes('火') ? 'flame' : f.imbue ? 'gem' : 'rock',
+          f.imbue?.includes('T') ? 'bolt' : f.imbue?.includes('F') ? 'flame' : f.imbue ? 'gem' : 'rock',
           f.imbue ? c : '#aa8173',
           x * 1.26,
           h,
@@ -88,7 +98,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         )
     }
     p('band', '#c7baff', 0, 4, 0, r * 0.8, 12, r * 0.8, a, 0, 0, 'shine')
-  } else if (name === '海啸') {
+  } else if (name === 'tsunami') {
     for (let i = 0; i < 15; i++) {
       const x = ((i - 7) * r) / 8,
         h = (0.55 + 0.08 * Math.sin(i + a)) * r * fade
@@ -96,7 +106,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
       p('rock', '#9affff', x, h, 17, 28, 20, 34, t + i, 0, 0, 'shine')
       p('flame', light, x, h - 12, 49, 10, 29, 9, 0, 0, 2.3, 'shine')
     }
-  } else if (name === '沸腾喷泉' || name === '水柱') {
+  } else if (name === 'boilingSpring' || name === 'geyser') {
     for (let i = 0; i < 16; i++) {
       const k = (i / 16 + age * 1.5) % 1,
         w = k * k * r,
@@ -116,18 +126,18 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         'shine',
       )
     }
-  } else if (name === '雷暴球' || name === '星涡' || name === '星核' || name === '镜面') {
-    p('rock', name === '星涡' ? '#241338' : '#a352ff', 0, 49, 0, 32, 32, 32, t)
+  } else if (name === 'stormOrb' || name === 'vortex' || name === 'starCore' || name === 'mirror') {
+    p('rock', name === 'vortex' ? '#241338' : '#a352ff', 0, 49, 0, 32, 32, 32, t)
     for (let i = 0; i < 4; i++)
       p('band', i % 2 ? '#bd76ff' : light, 0, 49, 0, 46, 45, 46, a + i, 0, 0.8 * i, 'shine')
-  } else if (['熔岩裂隙', '熔池', '火迹', '冰面', '荆棘', '积水', '毒雾', '激流'].includes(name)) {
-    const water = ['冰面', '积水', '激流'].includes(name)
-    const c = water ? '#49c8ff' : name === '毒雾' ? '#bcef69' : name === '荆棘' ? '#56b672' : '#ff792f'
+  } else if (['lavaRift', 'lavaPool', 'fireTrail', 'iceFloor', 'thorns', 'puddle', 'poisonFog', 'torrent'].includes(name)) {
+    const water = ['iceFloor', 'puddle', 'torrent'].includes(name)
+    const c = water ? '#49c8ff' : name === 'poisonFog' ? '#bcef69' : name === 'thorns' ? '#56b672' : '#ff792f'
     p('disc', c, 0, 6, 0, r, 1, r, 0, 0, 0, 'pool')
     for (let i = 0; i < 11; i++) {
       const b = i * 2.4,
         w = r * (0.26 + 0.052 * i)
-      if (name === '毒雾')
+      if (name === 'poisonFog')
         p(
           'rock',
           c,
@@ -142,7 +152,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
           0,
           'pool',
         )
-      else if (name === '荆棘') p('spike', c, Math.sin(b) * w, 15, Math.cos(b) * w, 7, 42, 7, b, 0, 0.48)
+      else if (name === 'thorns') p('spike', c, Math.sin(b) * w, 15, Math.cos(b) * w, 7, 42, 7, b, 0, 0.48)
       else if (water) p('wire', c, 0, 8, 0, w, 1, w, a, 0, 0, 'shine')
       else
         p(
@@ -160,7 +170,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
           'fire',
         )
     }
-  } else if (name === '凤凰冲击') {
+  } else if (name === 'phoenixRush') {
     for (const side of [-1, 1])
       for (let i = 0; i < 6; i++)
         p(
@@ -179,7 +189,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         )
     p('flame', light, 0, 37, 0, 12, 45, 10, 0, 0, 1.57, 'fire')
     return true
-  } else if (name === '冰刃回旋') {
+  } else if (name === 'iceBoomerang') {
     for (let j = 0; j < 3; j++)
       for (let i = 0; i < 6; i++) {
         const b = (j * tau) / 3 + a * 4 + i * 0.24
@@ -199,7 +209,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         )
       }
     return true
-  } else if (name === '雷霆长枪') {
+  } else if (name === 'thunderSpear') {
     p('gem', light, 0, 32, 0, 9, 9, 88, 0, 0, 0, 'fire')
     for (let i = 0; i < 6; i++)
       p(
@@ -217,7 +227,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         'fire',
       )
     return true
-  } else if (['万雷天牢', '天雷', '落雷', '雷霆步'].includes(name)) {
+  } else if (['thunderPrison', 'skyBolt', 'lightning', 'thunderStep'].includes(name)) {
     for (let i = 0; i < 6; i++)
       p(
         'bolt',
@@ -233,13 +243,13 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         0,
         'shine',
       )
-  } else if (name === '冰晶爆破' || name === '冰霜新星' || name === '破泡' || name === '震地波') {
+  } else if (name === 'crystalBlast' || name === 'frostNova' || name === 'pop' || name === 'quake') {
     for (let i = 0; i < 14; i++) {
       const b = (i * tau) / 14,
         w = r * Math.sqrt(age)
       p(
         'gem',
-        name === '震地波' ? '#ab7756' : '#97edff',
+        name === 'quake' ? '#ab7756' : '#97edff',
         Math.sin(b) * w,
         18 + 18 * fade,
         Math.cos(b) * w,
@@ -251,7 +261,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         0.7,
       )
     }
-  } else if (name === '净化之雨') {
+  } else if (name === 'cleansingRain') {
     for (let i = 0; i < 18; i++)
       p(
         'drop',

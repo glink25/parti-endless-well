@@ -1,13 +1,13 @@
 import { Studio, light, tau } from './atelier'
 import { along, type Pt, type Effect } from './shared'
 export const colors: Record<string, string> = {
-  岩: '#ffb668',
-  火: '#ff5828',
-  冰: '#90edff',
-  生: '#73ffad',
-  雷: '#c28aff',
-  水: '#419dff',
-  盾: '#ffdc74',
+  R: '#ffb668',
+  F: '#ff5828',
+  I: '#90edff',
+  L: '#73ffad',
+  T: '#c28aff',
+  W: '#419dff',
+  S: '#ffdc74',
 }
 export type Ground = (p: Pt) => number
 export type Place = ReturnType<Studio['local']>
@@ -30,11 +30,11 @@ export function mote(
   if (r < 0.12) return
   const c = colors[key] ?? light
   switch (key) {
-    case '火':
+    case 'F':
       p('flame', c, x, y, z, r, 2 * r, r, t, 0, pitch, 'fire')
       p('flame', '#ffcf48', x, y + r * 0.43, z + r * 0.26, 0.68 * r, 1.48 * r, 0.7 * r, t, 0, pitch, 'fire')
       break
-    case '水':
+    case 'W':
       p('drop', c, x, y, z, r, r * 1.48, r, 0, 0, pitch, 'fire')
       p(
         'drop',
@@ -51,7 +51,7 @@ export function mote(
         'fire',
       )
       break
-    case '冰':
+    case 'I':
       p('prism', '#5bc7ff', x, y, z, r, 2.8 * r, r, 0, t, pitch, 'fire')
       p(
         'prism',
@@ -68,7 +68,7 @@ export function mote(
         'fire',
       )
       break
-    case '雷':
+    case 'T':
       p('bolt', c, x, y, z, r, r, r, 0, 0.32 * Math.sin(t), -0.75, 'fire')
       p(
         'bolt',
@@ -85,15 +85,15 @@ export function mote(
         'fire',
       )
       break
-    case '岩':
+    case 'R':
       p('rock', c, x, y, z, r, r * 0.92, r, t, t * 1.75, 0, 'fire')
       p('rock', '#774635', x, y + r * 0.27, z, r * 1.03, r * 0.92, r * 1.04, t, t * 1.75)
       break
-    case '生':
+    case 'L':
       p('leaf', c, x, y, z, r, 1.95 * r, 0.45 * r, 0, t, pitch, 'fire')
       p('leaf', '#fcffb0', x, y + r * 0.25, z + r * 0.28, r * 0.2, 1.7 * r, 0.27 * r, 0, t, pitch, 'fire')
       break
-    case '盾':
+    case 'S':
       p('tile', c, x, y, z, r, 0.35 * r, r, t, 0, 0, 'fire')
       p('tile', '#966233', x, y + 0.22 * r, z, r * 0.69, 0.27 * r, r * 0.69, t, 0, 0, 'fire')
       break
@@ -107,9 +107,9 @@ export function scatter(a: Studio, g: Ground, q: Pt, key: string, k: number) {
     c = colors[key] ?? light
   const life = 1 - k
   glow(p, c, 0, 21, 0, 61 * life ** 2)
-  const heal = key === '生',
-    rock = key === '岩',
-    fire = key === '火'
+  const heal = key === 'L',
+    rock = key === 'R',
+    fire = key === 'F'
   for (let i = 0; i < 10; i++) {
     const angle = i * 2.4 + (heal ? 2 * k : 0)
     const d = heal ? 24 + 6 * k : fire ? 33 * Math.sqrt(k) : (1 - life * life) * (22 + i * 3)
@@ -121,11 +121,11 @@ export function scatter(a: Studio, g: Ground, q: Pt, key: string, k: number) {
           : 8 + Math.sin(Math.PI * k) * (14 + i * 4)
     const u = Math.sin(angle) * d,
       v = Math.cos(angle) * d
-    mote(p, key, u, h, v, (rock ? 8 : 5) * life, angle + k * 5, fire || heal || key === '水' ? -0.57 : angle)
-    if (key === '水' && i % 3 === 0 && k > 0.48)
+    mote(p, key, u, h, v, (rock ? 8 : 5) * life, angle + k * 5, fire || heal || key === 'W' ? -0.57 : angle)
+    if (key === 'W' && i % 3 === 0 && k > 0.48)
       p('wire', '#a9eeff', u, 3, v, 26 * (k - 0.48), 75 * life, 26 * (k - 0.48), 0, 0, 0, 'fire')
   }
-  if (key === '雷' && k < 0.63) {
+  if (key === 'T' && k < 0.63) {
     for (let j = 0; j < 4; j++) {
       const phi = j * 1.57 + Math.floor(k * 12)
       const mid = along(q, phi + 0.56, 21),
@@ -134,7 +134,7 @@ export function scatter(a: Studio, g: Ground, q: Pt, key: string, k: number) {
       stroke(a, g, mid, tip, light, 2 * life, 17)
     }
   }
-  if (key === '冰' || key === '盾') p('wire', c, 0, 4, 0, 52 * k, 126 * life, 52 * k, 0, 0, 0, 'fire')
+  if (key === 'I' || key === 'S') p('wire', c, 0, 4, 0, 52 * k, 126 * life, 52 * k, 0, 0, 0, 'fire')
 }
 
 export function stream(a: Studio, g: Ground, f: Effect, key: string, t: number) {
@@ -144,7 +144,7 @@ export function stream(a: Studio, g: Ground, f: Effect, key: string, t: number) 
     } = f,
     half = (r * Math.PI) / 360
   const tick = Math.floor(t * 11)
-  if (key === '雷') {
+  if (key === 'T') {
     for (let j = -1; j <= 1; j++) {
       let last: Pt = f
       for (let i = 1; i <= 11; i++) {
@@ -155,13 +155,13 @@ export function stream(a: Studio, g: Ground, f: Effect, key: string, t: number) 
         stroke(a, g, last, q, '#f5eaff', 3, 24)
         if (i % 3 === 0) {
           const fork = along(f, theta - phase * 0.17, (range * (i + 1.5)) / 11)
-          stroke(a, g, q, fork, colors.雷!, 2, 24)
+          stroke(a, g, q, fork, colors.T!, 2, 24)
         }
         last = q
       }
-      glow(a.local(last.x, g(last), last.y), colors.雷!, 0, 24, 0, 35)
+      glow(a.local(last.x, g(last), last.y), colors.T!, 0, 24, 0, 35)
     }
-  } else if (key === '水') {
+  } else if (key === 'W') {
     for (let j = 0; j < 3; j++) {
       const k = fract(t * 1.35 + j / 3)
       const d = range * k,
@@ -172,11 +172,11 @@ export function stream(a: Studio, g: Ground, f: Effect, key: string, t: number) 
         const q = along(f, phi, d + Math.sin(i * 2 + t * 9) * 3)
         stroke(a, g, last, q, '#278eff', 13 * (1 - 0.45 * k), h)
         stroke(a, g, last, q, '#adffff', 3, h + 7)
-        if (i % 2 === 0) mote(a.local(q.x, g(q), q.y), '水', 0, h + 15 * Math.sin(k * Math.PI), 0, 4, t, 1.12)
+        if (i % 2 === 0) mote(a.local(q.x, g(q), q.y), 'W', 0, h + 15 * Math.sin(k * Math.PI), 0, 4, t, 1.12)
         last = q
       }
     }
-  } else if (key === '冰') {
+  } else if (key === 'I') {
     for (let i = -4; i <= 4; i++) {
       const phi = angle + i * half * 0.23,
         k = fract(i * 0.618 + t * 1.93)
@@ -188,7 +188,7 @@ export function stream(a: Studio, g: Ground, f: Effect, key: string, t: number) 
         for (const sign of [-1, 1])
           p('prism', light, sign * (k - 0.65) * 43, 5, -21, 2, 9, 2, 0, sign * 0.36, 1.57, 'fire')
     }
-  } else if (key === '火') {
+  } else if (key === 'F') {
     for (let j = -2; j <= 2; j++)
       for (let i = 0; i < 8; i++) {
         const k = fract(t * 1.9 + i / 8 + j * 0.172)
@@ -235,12 +235,12 @@ export function stream(a: Studio, g: Ground, f: Effect, key: string, t: number) 
     const q = along(f, phi, k * range),
       p = a.local(q.x, g(q), q.y, Math.PI / 2 - phi)
     const kind = other.length && i % 2 === 0 ? other[(i / 2) % other.length]! : key
-    if (kind === '雷') continue
+    if (kind === 'T') continue
     mote(
       p,
       kind,
       0,
-      10 + Math.sin(k * Math.PI) * (key === '火' ? 55 : 26),
+      10 + Math.sin(k * Math.PI) * (key === 'F' ? 55 : 26),
       0,
       (kind === key ? 3 : 6) * Math.sin(k * Math.PI),
       i + t * 4,

@@ -7,7 +7,7 @@ type Node = [number, number, number]
 
 // Match every path to a damage tick. Re-rendering a frame never rerolls the bolt.
 export function lightning(a: Studio, g: Ground, f: Effect, age: number) {
-  const storm = f.a.name === '雷暴领域'
+  const storm = f.a.spellId === 'stormField'
   const beat = age / f.a.period
   const phase = beat % 1
   let seed = Math.imul(f.id + 1, 0x45d9f3b) ^ Math.imul(Math.floor(beat) + 1, 0x9e3779b1)

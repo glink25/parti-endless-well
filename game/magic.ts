@@ -1,7 +1,8 @@
-export const keys = '岩火冰生雷水盾'
+import type { SpellId } from './ids'
+export const keys = 'RFILTWS'
 export type Values = Record<string, number>
 export type Art = {
-  name: string
+  spellId: SpellId
   form: string
   cast: number
   rest: number
@@ -19,7 +20,7 @@ export type Art = {
   bounce: number
 }
 export function art(
-  name: string,
+  spellId: SpellId,
   form: string,
   cast: number,
   rest: number,
@@ -33,7 +34,7 @@ export function art(
   delay = 0,
 ): Art {
   return {
-    name,
+    spellId,
     form,
     cast,
     rest,
@@ -45,144 +46,144 @@ export function art(
     push,
     speed,
     delay,
-    period: form === '喷射' ? 150 : form === '射线' ? 140 : form === '场' ? 350 : 0,
+    period: form === 'spray' ? 150 : form === 'ray' ? 140 : form === 'field' ? 350 : 0,
     bounce: 0,
   }
 }
 export const specials: Record<string, Art> = {
-  水雷水: art('龙卷风', '场', 530, 470, 380, 115, 4200, { 水: 10 }, { 水: 20 }, -380, 108),
-  水盾水: art('水泡囚笼', '冲击', 400, 430, 560, 96, 320, { 水: 12 }, { 水: 100 }),
-  冰水冰: art('冰霜新星', '冲击', 360, 520, 0, 190, 370, { 冰: 26 }, { 冰: 100 }),
-  岩岩盾岩: art('地刺牢笼', '冲击', 620, 560, 550, 125, 420, { 岩: 38 }),
-  雷岩雷: art('雷磁牵引', '冲击', 420, 430, 600, 200, 320, { 雷: 24 }, { 雷: 50 }, -1600),
-  岩火岩: art('震地波', '场', 500, 490, 110, 105, 1900, { 岩: 30 }, {}, 155, 320),
-  雷雷水: art('连环闪电', '冲击', 490, 410, 650, 75, 300, { 雷: 44 }, { 雷: 75 }),
-  岩火火岩: art('熔岩裂隙', '场', 680, 510, 130, 75, 4300, { 火: 12 }, { 火: 45 }),
-  冰岩冰: art('冰晶爆破', '冲击', 520, 460, 590, 96, 300, { 冰: 35 }, { 冰: 75 }, 0, 0, 480),
-  雷水雷: art('雷暴球', '场', 480, 460, 120, 145, 4100, { 雷: 16 }, { 雷: 40 }, 0, 135),
-  水火水: art('沸腾喷泉', '冲击', 490, 460, 550, 126, 460, { 火: 32, 水: 9 }, { 水: 100 }, 110),
-  火生火: art('凤凰冲击', '飞弹', 510, 400, 880, 29, 2100, { 火: 38 }, { 火: 90 }, 0, 470),
-  冰雷冰: art('冰刃回旋', '飞弹', 410, 420, 1180, 25, 2600, { 冰: 32 }, { 冰: 60 }, 0, 520),
-  岩岩火: art('岩石散射', '飞弹', 440, 390, 520, 13, 1300, { 岩: 19 }, {}, 90, 490),
-  生火火: art('追踪火种', '飞弹', 480, 480, 830, 12, 2800, { 火: 22 }, { 火: 45 }, 0, 320),
-  雷雷岩: art('雷霆长枪', '飞弹', 550, 460, 1120, 15, 1650, { 雷: 54 }, { 雷: 65 }, 0, 840),
-  火雷生: art('熔解射线', '射线', 550, 480, 790, 15, 5000, { 火: 8 }, { 火: 30 }),
-  生岩盾: art('荆棘护甲', '护体', 420, 480, 0, 0, 6200),
-  盾雷盾: art('镜面护盾', '护体', 320, 440, 0, 0, 2400),
-  生水生: art('生命链接', '护体', 480, 490, 0, 420, 7800),
-  盾冰盾: art('寒冰棺椁', '护体', 260, 480, 0, 0, 1900),
-  生水水生: art('净化之雨', '场', 610, 470, 530, 165, 5100, { 生: 3 }),
-  雷盾水: art('雷霆步', '闪现', 230, 390, 360, 65, 1600, { 雷: 10 }, { 雷: 25 }),
-  雷生雷: art('复活术', '复活', 650, 520, 520, 150),
-  雷盾雷: art('瞬间移动', '闪现', 280, 220, 600),
-  生冰盾: art('消除术', '消除', 520, 380, 520, 150),
-  雷盾火: art('加速', '加速', 360, 280),
-  水生: art('生命之泉', '场', 420, 360, 460, 130, 700, { 生: 35 }, { 水: 100 }),
-  生雷生: art('连锁治疗', '场', 520, 420, 460, 165, 700, { 生: 32 }),
-  生盾生盾: art('生命屏障', '场', 650, 500, 460, 145, 6500, { 生: 6 }),
-  火生: art('生命烈焰', '射线', 420, 360, 820, 14, 5000, { 火: 9 }, { 火: 45 }),
-  水冰: art('冻结水流', '射线', 420, 360, 760, 16, 5000, { 冰: 7, 水: 2 }, { 水: 45, 冰: 45 }, 70),
-  火火: art('烈焰喷射', '喷射', 320, 320, 280, 70, 4200, { 火: 40 }, { 火: 90 }),
-  岩火: art('熔岩弹', '飞弹', 430, 380, 860, 20, 2400, { 岩: 34, 火: 26 }, { 火: 70 }, 190, 430),
-  岩冰: art('碎冰岩弹', '飞弹', 430, 380, 900, 18, 2400, { 岩: 40, 冰: 18 }, { 冰: 70 }, 240, 480),
-  冰冰岩: art('寒冰长矛', '飞弹', 520, 460, 1050, 12, 2600, { 冰: 52 }, { 冰: 90 }, 0, 620),
-  火岩岩火: art('陨石', '冲击', 850, 650, 720, 125, 500, { 火: 16, 岩: 20, 物: 6 }, { 火: 60 }, 290, 0, 700),
-  水雷: art('导电水链', '冲击', 500, 430, 620, 130, 350, { 雷: 42, 水: 4 }, { 水: 100, 雷: 85 }),
-  水岩水: art('潮汐冲击', '场', 500, 420, 460, 135, 4200, { 水: 30 }, { 水: 100 }, 280),
-  雷火火雷: art('雷击术', '场', 760, 520, 460, 145, 3000, { 雷: 24 }, { 雷: 60 }),
-  火水: art('蒸汽云', '场', 420, 360, 460, 125, 5500, { 火: 18, 水: 3 }, { 水: 25 }),
-  冰盾盾冰: art('冰墙', '墙', 620, 520, 460, 110, 6500),
-  雷水雷盾: art('雷暴领域', '场', 700, 520, 460, 155, 6000, { 雷: 12 }, { 雷: 42 }),
-  岩盾雷岩: art('重力井', '场', 720, 560, 460, 170, 4200, { 岩: 35 }, {}, -120),
-  火盾火: art('火焰环', '场', 450, 360, 0, 135, 5000, { 火: 8 }, { 火: 40 }),
-  火水水火: art('全场降雨', '雨', 900, 700, 0, 0, 8000),
-  水冰冰水: art('暴风雪', '雪', 900, 700, 0, 0, 10000),
+  WTW: art('tornado', 'field', 530, 470, 380, 115, 4200, { W: 10 }, { W: 20 }, -380, 108),
+  WSW: art('bubbleCage', 'impact', 400, 430, 560, 96, 320, { W: 12 }, { W: 100 }),
+  IWI: art('frostNova', 'impact', 360, 520, 0, 190, 370, { I: 26 }, { I: 100 }),
+  RRSR: art('spikeCage', 'impact', 620, 560, 550, 125, 420, { R: 38 }),
+  TRT: art('magneticPull', 'impact', 420, 430, 600, 200, 320, { T: 24 }, { T: 50 }, -1600),
+  RFR: art('quake', 'field', 500, 490, 110, 105, 1900, { R: 30 }, {}, 155, 320),
+  TTW: art('chainLightning', 'impact', 490, 410, 650, 75, 300, { T: 44 }, { T: 75 }),
+  RFFR: art('lavaRift', 'field', 680, 510, 130, 75, 4300, { F: 12 }, { F: 45 }),
+  IRI: art('crystalBlast', 'impact', 520, 460, 590, 96, 300, { I: 35 }, { I: 75 }, 0, 0, 480),
+  TWT: art('stormOrb', 'field', 480, 460, 120, 145, 4100, { T: 16 }, { T: 40 }, 0, 135),
+  WFW: art('boilingSpring', 'impact', 490, 460, 550, 126, 460, { F: 32, W: 9 }, { W: 100 }, 110),
+  FLF: art('phoenixRush', 'missile', 510, 400, 880, 29, 2100, { F: 38 }, { F: 90 }, 0, 470),
+  ITI: art('iceBoomerang', 'missile', 410, 420, 1180, 25, 2600, { I: 32 }, { I: 60 }, 0, 520),
+  RRF: art('rockScatter', 'missile', 440, 390, 520, 13, 1300, { R: 19 }, {}, 90, 490),
+  LFF: art('seeker', 'missile', 480, 480, 830, 12, 2800, { F: 22 }, { F: 45 }, 0, 320),
+  TTR: art('thunderSpear', 'missile', 550, 460, 1120, 15, 1650, { T: 54 }, { T: 65 }, 0, 840),
+  FTL: art('meltingRay', 'ray', 550, 480, 790, 15, 5000, { F: 8 }, { F: 30 }),
+  LRS: art('thornArmor', 'buff', 420, 480, 0, 0, 6200),
+  STS: art('mirrorShield', 'buff', 320, 440, 0, 0, 2400),
+  LWL: art('lifeLink', 'buff', 480, 490, 0, 420, 7800),
+  SIS: art('frostSarcophagus', 'buff', 260, 480, 0, 0, 1900),
+  LWWL: art('cleansingRain', 'field', 610, 470, 530, 165, 5100, { L: 3 }),
+  TSW: art('thunderStep', 'blink', 230, 390, 360, 65, 1600, { T: 10 }, { T: 25 }),
+  TLT: art('resurrection', 'revive', 650, 520, 520, 150),
+  TST: art('teleportSpell', 'blink', 280, 220, 600),
+  LIS: art('dispel', 'cleanse', 520, 380, 520, 150),
+  TSF: art('haste', 'haste', 360, 280),
+  WL: art('lifeSpring', 'field', 420, 360, 460, 130, 700, { L: 35 }, { W: 100 }),
+  LTL: art('chainHeal', 'field', 520, 420, 460, 165, 700, { L: 32 }),
+  LSLS: art('lifeBarrier', 'field', 650, 500, 460, 145, 6500, { L: 6 }),
+  FL: art('lifeFlame', 'ray', 420, 360, 820, 14, 5000, { F: 9 }, { F: 45 }),
+  WI: art('freezingStream', 'ray', 420, 360, 760, 16, 5000, { I: 7, W: 2 }, { W: 45, I: 45 }, 70),
+  FF: art('flameSpray', 'spray', 320, 320, 280, 70, 4200, { F: 36 }, { F: 90 }),
+  RF: art('lavaBolt', 'missile', 430, 380, 860, 20, 2400, { R: 32, F: 24 }, { F: 70 }, 190, 430),
+  RI: art('iceRockBolt', 'missile', 430, 380, 900, 18, 2400, { R: 38, I: 16 }, { I: 70 }, 240, 480),
+  IIR: art('frostLance', 'missile', 520, 460, 1050, 12, 2600, { I: 52 }, { I: 90 }, 0, 620),
+  FRRF: art('meteor', 'impact', 850, 650, 720, 125, 500, { F: 16, R: 20, physical: 6 }, { F: 60 }, 290, 0, 700),
+  WT: art('conductiveChain', 'impact', 500, 430, 620, 130, 350, { T: 42, W: 4 }, { W: 100, T: 85 }),
+  WRW: art('tidalSurge', 'field', 500, 420, 460, 135, 4200, { W: 30 }, { W: 100 }, 280),
+  TFFT: art('lightningStrike', 'field', 760, 520, 460, 145, 3000, { T: 22 }, { T: 60 }),
+  FW: art('steamCloud', 'field', 420, 360, 460, 125, 5500, { F: 16, W: 3 }, { W: 25 }),
+  ISSI: art('iceWall', 'wall', 620, 520, 460, 110, 6500),
+  TWTS: art('stormField', 'field', 700, 520, 460, 155, 6000, { T: 12 }, { T: 42 }),
+  RSTR: art('gravityWell', 'field', 720, 560, 460, 170, 4200, { R: 35 }, {}, -120),
+  FSF: art('fireRing', 'field', 450, 360, 0, 135, 5000, { F: 8 }, { F: 40 }),
+  FWWF: art('downpour', 'rain', 900, 700, 0, 0, 8000),
+  WIIW: art('blizzard', 'snow', 900, 700, 0, 0, 10000),
 }
 export const barriers: Record<string, Values> = {
-  盾岩: { 物: 0.75, 岩: 0.8, 火: 0.25, 冰: 0.25, 雷: 0.25, 水: 0.25 },
-  盾火: { 物: 0.25, 火: 0.9, 冰: 0.35 },
-  盾冰: { 物: 0.25, 冰: 0.9, 火: 0.2 },
-  盾雷: { 物: 0.25, 雷: 0.9, 水: 0.35 },
-  盾水: { 物: 0.25, 水: 0.9, 火: 0.35 },
+  SR: { physical: 0.75, R: 0.8, F: 0.25, I: 0.25, T: 0.25, W: 0.25 },
+  SF: { physical: 0.25, F: 0.9, I: 0.35 },
+  SI: { physical: 0.25, I: 0.9, F: 0.2 },
+  ST: { physical: 0.25, T: 0.9, W: 0.35 },
+  SW: { physical: 0.25, W: 0.9, F: 0.35 },
 }
-for (const [code, name] of Object.entries({
-  盾岩: '岩石',
-  盾火: '火焰',
-  盾冰: '寒冰',
-  盾雷: '接地',
-  盾水: '流水',
-}))
-  specials[code] = art(name + '护盾', '盾', 300, 360, 0, code === '盾岩' ? 95 : 75)
+for (const [code, spellId] of Object.entries({
+  SR: 'stoneShield',
+  SF: 'flameShield',
+  SI: 'frostShield',
+  ST: 'groundedShield',
+  SW: 'flowingShield',
+} as const))
+  specials[code] = art(spellId, 'shield', 300, 360, 0, code === 'SR' ? 95 : 75)
 export const scrolls: Record<string, Art> = {
-  火岩火岩: art('陨石风暴', '冲击', 800, 710, 730, 180, 420, { 岩: 20, 火: 22 }),
-  冰雷盾冰: art('时间缓流', '护体', 550, 550, 0, 690, 6400),
-  岩生盾岩: art('大地守护', '护体', 630, 560, 0, 0, 9000),
-  雷雷盾雷: art('万雷天牢', '冲击', 720, 670, 0, 100, 320, { 雷: 58 }, { 雷: 90 }),
-  火生生火: art('凤凰涅槃', '护体', 650, 650, 0, 0, 12000),
-  水水岩水: art('海啸', '场', 710, 620, 120, 260, 3500, { 水: 24 }, { 水: 100 }, 540, 320),
-  岩岩火火: art('天体坠落', '冲击', 850, 680, 780, 280, 450, { 岩: 90, 火: 54 }, { 火: 100 }, 220, 0, 1000),
-  生雷火冰: art('元素化身', '护体', 620, 630, 0, 0, 8800),
-  雷冰生雷: art('时空回溯', '护体', 250, 470),
-  雷生盾火: art('超新星爆发', '减半', 650, 700),
-  岩盾冰生: art('均衡术', '均衡', 650, 650),
-  岩冰生: art('湮灭术', '湮灭', 650, 760, 620, 120),
-  盾岩岩盾: { ...art('黑洞', '场', 650, 760, 680, 340, 8000, { 纯: 8 }, {}, -160), period: 500 },
+  FRFR: art('meteorStorm', 'impact', 800, 710, 0, 125, 500, { F:16,R:20,physical:6 },{F:60},290),
+  ITSI: art('slowTime', 'buff', 550, 550, 0, 690, 6400),
+  RLSR: art('earthGuard', 'buff', 630, 560, 0, 0, 9000),
+  TTST: art('thunderPrison', 'impact', 720, 670, 0, 100, 320, { T: 58 }, { T: 90 }),
+  FLLF: art('rebirth', 'buff', 650, 650, 0, 0, 12000),
+  WWRW: art('tsunami', 'field', 710, 620, 120, 260, 3500, { W: 24 }, { W: 100 }, 540, 320),
+  RRFF: art('celestialFall', 'impact', 850, 680, 780, 280, 450, { R: 90, F: 54 }, { F: 100 }, 220, 0, 1000),
+  LTFI: art('avatar', 'buff', 620, 630, 0, 0, 8800),
+  TILT: art('rewind', 'buff', 250, 470),
+  TLSF: art('supernova', 'halve', 650, 700),
+  RSIL: art('equalize', 'balance', 650, 650),
+  RIL: art('annihilation', 'annihilate', 650, 760, 620, 120),
+  SRRS: { ...art('blackHole', 'field', 650, 760, 680, 340, 8000, { pure: 8 }, {}, -160), period: 500 },
 }
 export const scrollTier: Values = {
-  冰雷盾冰: 0,
-  岩生盾岩: 0,
-  岩盾冰生: 0,
-  雷雷盾雷: 1,
-  火生生火: 1,
-  水水岩水: 1,
-  雷生盾火: 1,
-  盾岩岩盾: 1,
-  岩冰生: 2,
-  火岩火岩: 1,
-  岩岩火火: 2,
-  生雷火冰: 2,
-  雷冰生雷: 2,
+  ITSI: 0,
+  RLSR: 0,
+  RSIL: 0,
+  TTST: 1,
+  FLLF: 1,
+  WWRW: 1,
+  TLSF: 1,
+  SRRS: 1,
+  RIL: 2,
+  FRFR: 1,
+  RRFF: 2,
+  LTFI: 2,
+  TILT: 2,
 }
 for (const [code, a] of Object.entries(scrolls)) a.cooldown = [20000, 30000, 40000][scrollTier[code]!]!
 export function base(code: string): Art {
   if (specials[code]) return specials[code]!
-  if (code === '生') return art('生命治愈', '自疗', 180, 260)
+  if (code === 'L') return art('lifeHeal', 'selfHeal', 180, 260)
   const n = code.length,
     end = code.at(-1),
     rest = 240 + 45 * n,
     hit: Values = {},
     charge: Values = {}
   const count = (k: string) => code.split(k).length - 1
-  for (const [k, v] of Object.entries({ 火: 8, 冰: 6, 雷: 7, 水: 5, 岩: 10 }))
+  for (const [k, v] of Object.entries({ F: 8, I: 6, T: 7, W: 5, R: 10 }))
     if (count(k)) hit[k] = v * count(k)
-  if (hit.岩) hit.物 = 3 * count('岩')
-  for (const [k, v] of Object.entries({ 火: 30, 冰: 45, 雷: 28, 水: 38 }))
+  if (hit.R) hit.physical = 3 * count('R')
+  for (const [k, v] of Object.entries({ F: 30, I: 45, T: 28, W: 38 }))
     if (count(k)) charge[k] = v * count(k)
-  const push = (hit.岩 ? 180 + 55 * count('岩') : 0) + (hit.水 ? 120 + 35 * count('水') : 0)
-  if (end === '盾') {
-    if (!hit.岩) return art('个人护盾', '盾', 180 + 70 * n, rest, 0, 55 + 20 * n)
-    const shape = code.replace(/[岩盾]/g, '').at(-1),
+  const push = (hit.R ? 180 + 55 * count('R') : 0) + (hit.W ? 120 + 35 * count('W') : 0)
+  if (end === 'S') {
+    if (!hit.R) return art('personalShield', 'shield', 180 + 70 * n, rest, 0, 55 + 20 * n)
+    const shape = code.replace(/[RS]/g, '').at(-1),
       ms = 430 + 120 * n
-    if (!shape || shape === '冰') return art((shape || '岩') + '墙', '墙', ms, rest, 430, 44, 9000)
-    return shape === '生'
-      ? art('治疗场', '场', ms, rest, 430, 105, 6500, { 生: 10 + 4 * n })
-      : art(shape + '场', '场', ms, rest, 430, 105, 6500, hit, charge, push)
+    if (!shape || shape === 'I') return art(shape === 'I' ? 'iceWall' : 'rockWall', 'wall', ms, rest, 430, 44, 9000)
+    return shape === 'L'
+      ? art('healingField', 'field', ms, rest, 430, 105, 6500, { L: 10 + 4 * n })
+      : art(shape === 'F' ? 'fireField' : shape === 'W' ? 'waterField' : 'thunderField', 'field', ms, rest, 430, 105, 6500, hit, charge, push)
   }
-  if (end === '岩')
-    return art('飞弹', '飞弹', 320 + 110 * n, rest, 920, 16 + 2 * n, 2400, hit, charge, push, 460)
-  if (end === '生')
+  if (end === 'R')
+    return art('missile', 'missile', 320 + 110 * n, rest, 920, 16 + 2 * n, 2400, hit, charge, push, 460)
+  if (end === 'L')
     return art(
-      '射线',
-      '射线',
+      'ray',
+      'ray',
       260 + 120 * n,
       rest,
       820,
       14,
       5000,
-      Object.keys(hit).length ? hit : { 生: 12 * count('生') },
+      Object.keys(hit).length ? hit : { L: 12 * count('L') },
       charge,
-      hit.水 ? 80 : push,
+      hit.W ? 80 : push,
     )
-  return art('喷射', '喷射', 40 + 120 * n, rest, 230 + 15 * n, 60, 5000, hit, charge, push)
+  return art('spray', 'spray', 40 + 120 * n, rest, 230 + 15 * n, 60, 5000, hit, charge, push)
 }
-export const channel = (a: Art) => ['射线', '喷射'].includes(a.form)
+export const channel = (a: Art) => ['ray', 'spray'].includes(a.form)

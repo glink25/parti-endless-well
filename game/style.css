@@ -584,7 +584,7 @@ em {
   touch-action: none;
   cursor: pointer;
 }
-#contents button[data-op="移动"].on {
+#contents button[data-op="move"].on {
   box-shadow: inset 0 -3px #91efd6;
 }
 
@@ -700,11 +700,11 @@ article.wide {
   font-size: 13px;
 }
 .actions button { min-height: 42px; }
-.actions button:first-of-type:not([data-op="丢弃"]) {
+.actions button:first-of-type:not([data-op="discard"]) {
   background: linear-gradient(#ffe6ad, #d6994a);
   color: #2b2130;
 }
-[data-op="丢弃"] { color: #ffb9a9; border-color: #93655c; }
+[data-op="discard"] { color: #ffb9a9; border-color: #93655c; }
 .vacant {
   align-items: center;
   justify-content: center;
@@ -892,3 +892,18 @@ article.wide {
 @media (orientation: landscape) and (max-height: 540px) {
   .wide .tabs { margin-right: 164px; }
 }
+
+#reveal {
+  z-index: 60;
+  pointer-events: auto;
+  background: linear-gradient(#05071080, transparent 30%, transparent 55%, #040712d9);
+  box-shadow: inset 0 0 0 100vmax rgb(3 5 12 / var(--veil));
+  text-align: center;
+  color: #ffefcd;
+  text-shadow: 0 2px 7px #000, 0 0 24px #181125;
+}
+#reveal article { position:absolute; inset: auto 0 16%; }
+#reveal strong { display:block; font: 700 clamp(28px,6vmin,60px)/1.45 serif; letter-spacing:.22em; padding-left:.22em; }
+#reveal small { font-size:13px; letter-spacing:.32em; color:#ffda8e; }
+#reveal span { font: clamp(12px,2.5vmin,17px)/2 serif; letter-spacing:.08em; }
+#reveal strong::after {content:''; display:block; height:1px; width:min(72vw,460px); background:linear-gradient(90deg,transparent,#ffd789,transparent); margin:4px auto;}

@@ -4,10 +4,10 @@ export function quality(cost: number, divisor: number, dt: number) {
 }
 
 export function impactWindow(mode: string, r: number, k: number) {
-  if (mode === '爆炸' && r < 128) return false
+  if (mode === 'explosion' && r < 128) return false
   const contact =
-    mode === '减半' ? 0.11 : mode === '湮灭' ? 0.34 : mode === '均衡' ? 0.44 : mode === '黑洞' ? 0.02 : 0
-  return k >= contact && k - contact < (mode === '黑洞' ? 0.012 : 0.072)
+    mode === 'halve' ? 0.11 : mode === 'annihilate' ? 0.34 : mode === 'balance' ? 0.44 : mode === 'blackHole' ? 0.02 : 0
+  return k >= contact && k - contact < (mode === 'blackHole' ? 0.012 : 0.072)
 }
 
 // Follow room time, including a join halfway through a storm.

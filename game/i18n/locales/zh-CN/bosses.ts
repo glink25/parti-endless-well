@@ -1,0 +1,75 @@
+// 首领图鉴。只修改文字，保留键名与花括号内的变量。
+export default {
+  entries: {
+    ancientTreeHeart: {
+      name: '古树之心',
+      attack: '根须',
+      habit: '生命树持续供给生命。',
+      tactic: '火烧生命树，绕后击核心。',
+      note: '',
+    },
+    hornKing: {
+      name: '狂角兽王',
+      attack: '冲锋',
+      habit: '正面厚甲，半血后三段冲锋。',
+      tactic: '引它撞墙，岩墙也有效。',
+      note: '',
+    },
+    sporeQueen: {
+      name: '孢母女王',
+      attack: '毒雾',
+      habit: '孢子囊持续孵化幼兽。',
+      tactic: '火攻孢子囊炸伤女王。',
+      note: '',
+    },
+    deepDevourer: {
+      name: '深海吞噬者',
+      attack: '涨潮',
+      habit: '潜水后召唤触手。',
+      tactic: '雷击或陨石逼出水面。',
+      note: '',
+    },
+    mirrorTwins: {
+      name: '镜湖双生',
+      attack: '换位',
+      habit: '双生交换吸弹和折射状态。',
+      tactic: '击碎中央晶体解除反射，或用定点轰击。',
+      note: '',
+    },
+    tideWarden: {
+      name: '潮汐典狱长',
+      attack: '锁链',
+      habit: '激流推人，船锚将人拖近。',
+      tactic: '冰冻锁链再用岩击破。',
+      note: '',
+    },
+    solarFurnace: {
+      name: '太阳熔炉',
+      attack: '日光',
+      habit: '旋转光束，过热引发全场爆炸。',
+      tactic: '水冰冷却，过热前开盾。',
+      note: '',
+    },
+    starWeaver: {
+      name: '星界编织者',
+      attack: '星涡',
+      habit: '星核偏转飞弹，半血后红色连线切割场地。',
+      tactic: '摧毁星核，避开涡流。',
+      note: '',
+    },
+    darkWizard: {
+      name: '暗黑巫师',
+      attack: '禁术',
+      habit: '与你同样的咒式。受威胁时会瞬移，负伤后会动用卷轴。',
+      tactic: '用飞弹骗出瞬移，七秒内用定点法术反击。分散站位防黑洞。',
+      note: '他手里那本手记，连折角都和你的一模一样。',
+    },
+    wellKing: {
+      name: '井底之王',
+      attack: '复刻',
+      habit: '紫影重演上次施法，半血后连续重演两次。',
+      tactic: '看头顶咒式，切换元素盾。',
+      note: '',
+    },
+  },
+} as const

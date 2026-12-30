@@ -4,7 +4,7 @@ import { channel, keys } from './magic'
 
 type Wave = OscillatorType | 'noise'
 const pitch = (n: number) => 73.42 * 2 ** (n / 12)
-const voices: Record<string, number> = { 追击者: 155, 射手: 370, 守卫: 89, 首领: 58 }
+const voices: Record<string, number> = { chaser: 155, archer: 370, guard: 89, boss: 58 }
 const motifs = {
   open: [19, 26], close: [24, 17], bag: [7, 12], book: [21, 28, 26],
   page: [26, 31], select: [24], slot: [12, 19], undo: [19, 12],
@@ -183,7 +183,7 @@ class Sound {
   private texture(name: Texture, at: Pt | undefined, gain: number, delay = 0, speed = 1) {
     const c = this.ctx
     if (!c || !this.levels.effects || document.hidden) return
-    const variant = ['水','火','雷','岩','碎裂','电弧'].includes(name) ? Math.floor(Math.random() * 3) : 0
+    const variant = ['W','F','T','R','fracture','arc'].includes(name) ? Math.floor(Math.random() * 3) : 0
     const key = name + variant
     let buffer = this.textures.get(key)
     if (!buffer) {
@@ -198,53 +198,53 @@ class Sound {
   element(key: string, count: number) {
     const f = pitch([12,19,26,27,31,22,17][keys.indexOf(key)]! + count * 2)
     this.play('sine', f * .95, f, .16, .078)
-    this.texture(key === '雷' ? '电弧' : key as Texture, undefined, .113, 0, 1.85 + count * .1)
+    this.texture(key === 'T' ? 'arc' : key as Texture, undefined, .113, 0, 1.85 + count * .1)
   }
 
   spell(code: string, form: string, pos: Pt, name = '') {
     const sound = (kind: Texture, volume = .32, delay = 0, speed = 1) =>
       this.texture(kind, pos, volume, delay, speed)
     // Use the resolved art, since a scroll on cooldown can cast a normal recipe.
-    if (form === '减半' || form === '均衡' || form === '湮灭') {
-      this.texture(form, form === '湮灭' ? pos : undefined, .39)
+    if (form === 'halve' || form === 'balance' || form === 'annihilate') {
+      this.texture(form, form === 'annihilate' ? pos : undefined, .39)
       return
     }
     switch (name) {
-      case '龙卷风': sound('吸入',.32,0,.65);return sound('蒸汽',.18,.24,.68)
-      case '水泡囚笼':case '囚泡':sound('水',.28,0,1.36);return sound('盾',.18,.1,1.4)
-      case '破泡':sound('碎裂',.27);return sound('水',.22,.08)
-      case '海啸':sound('海浪',.44,0,.7);return sound('海浪',.27,.4,1.2)
-      case '天体坠落':sound('熔岩',.43,0,.52);return sound('岩',.4,.22,.61)
-      case '冰晶爆破':case '冰霜新星':sound('冰');return sound('碎裂',.26,.11)
-      case '黑洞': return sound('黑洞', .42)
-      case '重力井': sound('吸入'); return sound('岩', .26, .34)
-      case '熔岩弹': return sound('熔岩', .38)
-      case '陨石': sound('岩', .42); return sound('熔岩', .35, .105, .73)
-      case '碎冰岩弹': sound('岩'); return sound('碎裂', .27, .09)
-      case '寒冰长矛': sound('冰', .29, 0, 1.26); return sound('碎裂', .21, .13)
-      case '蒸汽云': return sound('蒸汽')
-      case '潮汐冲击': sound('海浪', .4); return sound('岩', .24, .39, .72)
-      case '导电水链': sound('水'); sound('电弧', .29, .08); return sound('电弧', .21, .24, 1.3)
-      case '雷击术': sound('电弧'); return sound('雷', .43, .11)
-      case '雷暴领域': sound('海浪', .18); return sound('雷', .37)
-      case '火焰环': sound('火'); return sound('火', .26, .16, .68)
-      case '生命之泉': sound('水'); return sound('生', .25, .14)
-      case '生命屏障': sound('盾'); return sound('生', .27, .17, .81)
-      case '连锁治疗':
-        for (let i = 0; i < 3; i++) sound('生', .21, i * .14, 1 + i * .25)
+      case 'tornado': sound('inhale',.32,0,.65);return sound('steam',.18,.24,.68)
+      case 'bubbleCage':case 'prisonBubble':sound('W',.28,0,1.36);return sound('S',.18,.1,1.4)
+      case 'pop':sound('fracture',.27);return sound('W',.22,.08)
+      case 'tsunami':sound('seaWave',.44,0,.7);return sound('seaWave',.27,.4,1.2)
+      case 'celestialFall':sound('lava',.43,0,.52);return sound('R',.4,.22,.61)
+      case 'crystalBlast':case 'frostNova':sound('I');return sound('fracture',.26,.11)
+      case 'blackHole': return sound('blackHole', .42)
+      case 'gravityWell': sound('inhale'); return sound('R', .26, .34)
+      case 'lavaBolt': return sound('lava', .38)
+      case 'meteor': sound('R', .42); return sound('lava', .35, .105, .73)
+      case 'iceRockBolt': sound('R'); return sound('fracture', .27, .09)
+      case 'frostLance': sound('I', .29, 0, 1.26); return sound('fracture', .21, .13)
+      case 'steamCloud': return sound('steam')
+      case 'tidalSurge': sound('seaWave', .4); return sound('R', .24, .39, .72)
+      case 'conductiveChain': sound('W'); sound('arc', .29, .08); return sound('arc', .21, .24, 1.3)
+      case 'lightningStrike': sound('arc'); return sound('T', .43, .11)
+      case 'stormField': sound('seaWave', .18); return sound('T', .37)
+      case 'fireRing': sound('F'); return sound('F', .26, .16, .68)
+      case 'lifeSpring': sound('W'); return sound('L', .25, .14)
+      case 'lifeBarrier': sound('S'); return sound('L', .27, .17, .81)
+      case 'chainHeal':
+        for (let i = 0; i < 3; i++) sound('L', .21, i * .14, 1 + i * .25)
         return
     }
     switch (form) {
-      case '复活': sound('生', .34, 0, .72); return sound('生', .28, .37, 1.08)
-      case '闪现': sound('电弧'); return sound('吸入', .21, .01, 2.5)
-      case '消除': sound('碎裂'); return sound('生', .19, .11)
-      case '加速': sound('电弧'); return sound('蒸汽', .17, .06, 2)
-      case '雨': return sound('海浪')
-      case '雪': sound('蒸汽', .21, 0, .56); return sound('冰')
-      case '墙': sound('岩', .22, .12, .78); break
-      case '飞弹': this.play('noise', 400, 4600, .29, .29, pos); break
-      case '射线': this.play('triangle', 190, 530, .23, .063, pos); break
-      case '冲击': case '爪': this.play('sine', 175, 36, .52, .23, pos); break
+      case 'revive': sound('L', .34, 0, .72); return sound('L', .28, .37, 1.08)
+      case 'blink': sound('arc'); return sound('inhale', .21, .01, 2.5)
+      case 'cleanse': sound('fracture'); return sound('L', .19, .11)
+      case 'haste': sound('arc'); return sound('steam', .17, .06, 2)
+      case 'rain': return sound('seaWave')
+      case 'snow': sound('steam', .21, 0, .56); return sound('I')
+      case 'wall': sound('R', .22, .12, .78); break
+      case 'missile': this.play('noise', 400, 4600, .29, .29, pos); break
+      case 'ray': this.play('triangle', 190, 530, .23, .063, pos); break
+      case 'impact': case 'claw': this.play('sine', 175, 36, .52, .23, pos); break
     }
     const types = [...new Set(code)].filter(k => keys.includes(k))
     types.forEach((key, i) => {
@@ -256,9 +256,9 @@ class Sound {
   private sustain(code: string, form: string, pos: Pt, tick: number) {
     const types = [...new Set(code)]
     const key = types[tick % types.length] as Texture
-    const texture = key === '雷' ? '电弧' : key === '冰' ? '碎裂' : key
+    const texture = key === 'T' ? 'arc' : key === 'I' ? 'fracture' : key
     this.texture(texture, pos, .145, 0, 1.18 + Math.random() * .46)
-    if (form === '射线') this.play('sine', 219, 221, .38, .063, pos, 0, .11)
+    if (form === 'ray') this.play('sine', 219, 221, .38, .063, pos, 0, .11)
   }
 
   hit(h: Hit, s: RoomState | null, id: string) {
@@ -271,7 +271,7 @@ class Sound {
       if (!h.n) return
     }
     if (keys.includes(h.element) && h.element && !h.blocked) {
-      const kind = h.element === '雷' ? '电弧' : h.element === '冰' ? '碎裂' : h.element as Texture
+      const kind = h.element === 'T' ? 'arc' : h.element === 'I' ? 'fracture' : h.element as Texture
       this.texture(kind, h, .135, 0, 1.87)
     }
     this.play('noise', self ? 480 : 1670, 130, .19, self ? .3 : .14, h)
@@ -284,14 +284,14 @@ class Sound {
     const f = (voices[kind] ?? 110) * (.93 + Math.random() * .14)
     this.play('triangle', f, f * (fall ? .37 : 1.56), length, .18, at, 0, length * .18)
     this.play('noise', f * 5, f * (fall ? 1 : 9), length, .31, at)
-    if (kind === '首领') this.play('sawtooth', 94, 39, length * 1.6, .095, at)
+    if (kind === 'boss') this.play('sawtooth', 94, 39, length * 1.6, .095, at)
   }
 
   sync(s: RoomState, old: RoomState | null, id: string) {
     const p = s.party[id], prev = old?.party[id]
     this.listener = p
     const room = p && s.rooms[p.room]
-    const scene = s.mode !== 'play' ? s.mode : room?.active ? room.label === '首领' ? 'boss' : 'fight' : 'explore'
+    const scene = s.mode !== 'play' ? s.mode : room?.active ? room.label === 'boss' ? 'boss' : 'fight' : 'explore'
     if (scene !== this.scene || this.depth !== s.level) {
       this.beat = 0
       this.scene = scene
@@ -316,12 +316,17 @@ class Sound {
       }
     }
     if (s.weather && this.allow('weather', 410))
-      this.play('noise', s.weather.kind === '雨' ? 4700 : 700, 1100, .95, .065, undefined, 0, .35)
+      this.play('noise', s.weather.kind === 'rain' ? 4700 : 700, 1100, .95, .065, undefined, 0, .35)
     if (s.book.length > old.book.length) this.cue('discover')
     const before = old.rooms[p.room]
     if (room && before) {
-      if (room.done && !before.done) this.cue('seal')
-      if (room.phase > before.phase) this.growl('首领', p, 1.05)
+      if(s.reveal?.victory&&!old.reveal?.victory){
+        this.play('sine',155,34,.7,.5)
+        this.play('noise',1700,105,.62,.32)
+        for(let i=0;i<8;i++)this.play('sine',980+i*291,890+i*285,.57,.075,undefined,.34+.048*i)
+        this.play('triangle',380,1520,.85,.11,undefined,.46,.24)
+      }else if (room.done && !before.done) this.cue('seal')
+      if (room.phase > before.phase) this.growl('boss', p, 1.05)
     }
     if (p.gold !== prev.gold) this.cue('coin')
     else if (Object.keys({ ...p.wear, ...prev.wear }).some(k => p.wear[k]?.id !== prev.wear[k]?.id))
@@ -332,8 +337,8 @@ class Sound {
     for (const u of s.units) {
       if (dist(p, u) > 670) continue
       const last = units.get(u.id)
-      if (!last && u.expires) this.spell(u.kind.includes('冰') ? '冰' : '岩', '墙', u)
-      else if (!last && u.kind !== '首领' && this.allow('spawn', 340)) this.growl(u.kind, u, .5)
+      if (!last && u.expires) this.spell(u.kind === 'iceWall' ? 'I' : 'R', 'wall', u)
+      else if (!last && u.kind !== 'boss' && this.allow('spawn', 340)) this.growl(u.kind, u, .5)
       if (u.job && u.job.at !== last?.job?.at && this.allow('warn' + u.kind, 175))
         this.growl(u.kind, u, u.job.a.cast / 1000)
     }
@@ -341,22 +346,22 @@ class Sound {
     for (const f of s.fx) {
       if (dist(p, f) > 750) continue
       if (f.born > s.clock) {
-        if (!prior.has(f.id)) this.play('triangle', 110, 330, (f.born - s.clock) / 1000, .14, f)
+        if (f.a.spellId==='meteor'?f.born-s.clock<=700&&(!prior.has(f.id)||f.born-old.clock>700):!prior.has(f.id)) this.play('triangle', 110, 330, (f.born - s.clock) / 1000, .14, f)
         continue
       }
       if (!prior.has(f.id) || f.born > old.clock) {
         if (!f.enemy || this.allow('attack' + f.a.form, 105))
-          this.spell(f.code || Object.keys(f.a.hit).join(''), f.a.form, f, f.a.name)
+          this.spell(f.code || Object.keys(f.a.hit).join(''), f.a.form, f, f.a.spellId)
       } else {
-        const interval = channel(f.a) ? 193 : f.a.name === '黑洞' ? 760 : 1150
+        const interval = channel(f.a) ? 193 : f.a.spellId === 'blackHole' ? 760 : 1150
         const tick = Math.floor((s.clock - f.born) / interval)
         if (tick === Math.floor((old.clock - f.born) / interval)) continue
         if (channel(f.a) && f.code) this.sustain(f.code, f.a.form, f, tick)
-        else if (f.a.name === '黑洞') this.texture('吸入', f, .22, 0, .86)
-        else if(f.a.name==='龙卷风')this.texture('吸入',f,.16,0,.74)
-        else if (f.a.name === '雷暴领域') this.texture(tick % 2 ? '电弧' : '雷', f, .19)
-        else if (f.a.name === '火焰环') this.texture('火', f, .18)
-        else if (f.a.name === '潮汐冲击') this.texture('海浪', f, .17)
+        else if (f.a.spellId === 'blackHole') this.texture('inhale', f, .22, 0, .86)
+        else if(f.a.spellId==='tornado')this.texture('inhale',f,.16,0,.74)
+        else if (f.a.spellId === 'stormField') this.texture(tick % 2 ? 'arc' : 'T', f, .19)
+        else if (f.a.spellId === 'fireRing') this.texture('F', f, .18)
+        else if (f.a.spellId === 'tidalSurge') this.texture('seaWave', f, .17)
       }
     }
   }

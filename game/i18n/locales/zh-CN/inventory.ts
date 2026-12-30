@@ -1,0 +1,32 @@
+// 行囊和商店。只修改文字，保留键名与花括号内的变量。
+export default {
+  actions: {
+    buy: '购买',
+    equip: '穿戴',
+    unequip: '卸下',
+    sell: '出售',
+    discard: '丢弃',
+    pickup: '拾取',
+    refresh: '刷新',
+  },
+  shortGold: '还差 {amount} 金币',
+  cooldown: '冷却 {seconds} 秒　',
+  shop: {
+    speaker: '掌柜　{greeting}',
+    title: '灯火商行',
+    greetTraining: '「尽管试，账记在靶子头上。出门可得把货留下。」',
+    greetStock: '「灯油只够我守这一摊。给同伴留点好货，尤其是会救你的那位。」',
+    greetEmpty: '「最后一件也卖了。你要出手的东西，我倒还收。」',
+    unlimited: '训练场无限供应',
+    shared: '全队共用货架',
+    refresh: '全队刷新 ',
+    sold: '本次已售罄',
+    shelf: '共享货架',
+  },
+  title: '行囊',
+  nearby: '附近掉落',
+  equipped: '已穿戴',
+  ready: '卷轴已就绪',
+  inspect: '选择物品查看详情',
+  empty: '行囊里只剩一点井灰',
+} as const

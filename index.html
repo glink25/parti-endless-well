@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover,user-scalable=no"
+    />
+    <title>无尽之井</title>
+  </head>
+  <body>
+    <canvas id="field"></canvas>
+    <section id="lobby">
+      <header>
+        <div class="sigil" aria-hidden="true"><i></i></div>
+        ENDLESS WELL
+        <h1>无尽之井</h1>
+        <div id="crew">正在连接远征队</div>
+      </header>
+      <footer>
+        <button id="start">开始远征</button>
+        <button id="settings">设置</button>
+        <p>组合元素施法　集齐两枚钥印　挑战守井人</p>
+      </footer>
+    </section>
+    <section id="hud" hidden>
+      <div id="stick" hidden aria-hidden="true"><div></div></div>
+      <div id="vitals">
+        <div class="crest"><i></i></div>
+        <div class="readings">
+          <strong id="hp"></strong><span id="shield"></span>
+          <div class="track"><div id="health"></div></div>
+          <span id="gold"></span><span id="action"></span>
+        </div>
+      </div>
+      <div id="notice"></div>
+      <nav><button id="bag"></button><button id="book"></button><button id="audioSettings">设置</button></nav>
+      <div id="belt">
+        <button id="combo" aria-label="撤回上一个元素"></button>
+        <div id="guide"></div>
+        <div id="keys"></div>
+      </div>
+    </section>
+    <section hidden id="sheet">
+      <article>
+        <button id="close">关闭 ×</button>
+        <div id="contents"></div>
+      </article>
+    </section>
+    <script type="module" src="./game/client.ts"></script>
+  </body>
+</html>

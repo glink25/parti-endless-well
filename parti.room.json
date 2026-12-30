@@ -1,0 +1,13 @@
+{
+  "partiVersion": "0.1.0",
+  "protocolVersion": 1,
+  "id": "parti-endless-well",
+  "name": "无尽之井",
+  "version": "0.1.0",
+  "description": "组合七种元素，与队友探入三层遗迹，收集钥印并击败守卫。",
+  "packageMode": "blob",
+  "entry": { "ui": "index.html", "worker": "room.worker.js" },
+  "room": { "minPlayers": 1, "maxPlayers": 4 },
+  "sync": { "mode": "snapshot" },
+  "permissions": { "network": false, "storage": "session" }
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+parti.room.zip
+.DS_Store
+.env*
+*.log
+art-review

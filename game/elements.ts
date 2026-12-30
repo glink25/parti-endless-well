@@ -198,32 +198,32 @@ export function stream(a: Studio, g: Ground, f: Effect, key: string, t: number) 
         const width = (7 + Math.sin(k * Math.PI) * 8) * (1 - k ** 4),
           h = 19 + k * k * 27
         p(
-          'flame',
+          'halo',
           k < 0.55 ? '#ff9223' : '#ff4015',
           0,
           h,
           0,
-          width * 1.35,
-          width * 2.9,
-          width,
-          t + j,
+          width * 2.3,
+          width * 4.1,
+          1,
           0,
-          1.32,
-          'shine',
+          .14 * Math.sin(t * 9 + j),
+          1.4 - k * .38,
+          'plume',
         )
         p(
-          'flame',
+          'halo',
           k < 0.26 ? '#fff7a4' : k < 0.61 ? '#ffac20' : '#ff5527',
           0,
           h,
           0,
-          width * 0.84,
-          width * 2,
+          width * 1.3,
+          width * 3,
           width * 0.8,
           0,
           0.24 * Math.sin(i + t),
           1.4 - k * 0.65,
-          'fire',
+          'plume',
         )
         if (i % 2 === 0) glow(p, '#ff5211', 0, h, 0, width * 3)
       }

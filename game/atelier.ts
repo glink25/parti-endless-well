@@ -1,3 +1,4 @@
+import { flux } from './flux'
 import { surface, type Coat } from './surfaces'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -122,6 +123,10 @@ const glow = new T.DataTexture(data, 64, 64)
 glow.magFilter = T.LinearFilter
 glow.needsUpdate = true
 const paints = {
+  steam: flux('steam'),
+  plume: flux('plume'),
+  magma: flux('magma'),
+  foam: flux('foam'),
   stone: surface(false, 'base'),
   metal: surface(true, 'base'),
   fire: new T.MeshBasicMaterial(),

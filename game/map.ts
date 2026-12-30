@@ -8,6 +8,7 @@ export function randomStream(s: RoomState, index: number, salt: number) {
     return ((v ^ (v >>> 14)) >>> 0) / 4294967296
   }
 }
+export const regionCount = 5
 export function enter(s: RoomState, p: Body, i: number) {
   const r = s.rooms[s.current]!
   Object.assign(p, {
@@ -26,7 +27,7 @@ export function enter(s: RoomState, p: Body, i: number) {
     m.hand = ''
   }
 }
-// All templates reserve the central lane and both end strips. Obstacles sit on one flank.
+// All templates reserve the central lane and both end strips. Keep both flanks accessible from the lane.
 export function stage(s: RoomState) {
   s.current = 0
   s.paths = []
@@ -40,7 +41,12 @@ export function stage(s: RoomState) {
     ['长廊', 1400, 820, '岩柱'],
     ['分隔厅', 1400, 960, '符墙'],
     ['台地', 1350, 1050, '高台'],
+    ['双壁关', 1280, 970, '符墙'],
+    ['回廊庭', 1500, 1080, '岩柱'],
+    ['错石阵', 1420, 990, '岩柱'],
+    ['哨塔关', 1450, 1060, '高台'],
   ] as const
+  const available = [...layouts]
   for (let i = 0; i <= (s.training ? 0 : 5); i++) {
     const roll = randomStream(s, i, 17),
       prev = s.rooms[i - 1]
@@ -49,7 +55,7 @@ export function stage(s: RoomState) {
         ? s.training ? (['训练场', 1160, 850, '空'] as const) : (['起点', 620, 510, '起点'] as const)
         : i === 5
           ? (['首领', 1550, 1200, '空'] as const)
-          : layouts[Math.floor(roll() * 4)]!
+          : available.splice(Math.floor(roll() * available.length), 1)[0]!
     const w = width + Math.floor(roll() * 100),
       h = height + Math.floor(roll() * 100)
     const x = prev ? prev.x + prev.w / 2 + w / 2 + 660 + Math.floor(roll() * 330) : 600,
@@ -62,6 +68,22 @@ export function stage(s: RoomState) {
       at: 0,
     }
     if (!i) Object.assign(f, { x, y, r: 135 })
+    const extras: Chamber['extras'] = []
+    const flank = Math.sign(f.y - y)
+    if (label === '双壁关') {
+      Object.assign(f, { x, y: y + 205 })
+      extras.push({ ...f, y: y - 205 })
+    } else if (label === '回廊庭') {
+      Object.assign(f, { x: x - 265, y: y - 200 })
+      for (const [dx, dy] of [[265, -200], [-265, 200], [265, 200]] as const)
+        extras.push({ ...f, x: x + dx, y: y + dy })
+    } else if (label === '错石阵') {
+      Object.assign(f, { x, y: y - flank * 180, r: 82 })
+      for (const dx of [-300, 300]) extras.push({ ...f, x: x + dx, y: y + flank * 170, r: 55 })
+    } else if (label === '哨塔关') {
+      Object.assign(f, { x: x + 165 })
+      extras.push({ ...f, kind: '符墙', x: x - 160, y: y - flank * 225 })
+    }
     const room: Chamber = {
       x,
       y,
@@ -78,6 +100,7 @@ export function stage(s: RoomState) {
       next: 0,
       count: 0,
       phase: 1,
+      extras,
       feature: f,
     }
     if (prev) {
@@ -103,11 +126,11 @@ export function landing(s: RoomState, p: Body, target: Pt, range: number) {
   return end
 }
 export function terrainBlock(s: RoomState, p: Pt, r: number) {
-  return s.rooms.some(({ feature: f }) =>
+  const blocks = (f: Chamber['feature']) =>
     f.kind === '岩柱' || f.kind === '高台'
       ? dist(f, p) < f.r + r
-      : f.kind === '符墙' && Math.abs(f.x - p.x) < 21 + r && Math.abs(f.y - p.y) < 110 + r,
-  )
+      : f.kind === '符墙' && Math.abs(f.x - p.x) < 21 + r && Math.abs(f.y - p.y) < 110 + r
+  return s.rooms.some(room => blocks(room.feature) || room.extras.some(blocks))
 }
 export function solid(s: RoomState, p: Pt, r: number, skip = '') {
   return (

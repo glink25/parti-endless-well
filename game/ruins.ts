@@ -1,3 +1,4 @@
+import { boundary, floor } from './habitats'
 import { Studio, gold, ink, tau, ivory } from './atelier'
 import { type Deck } from './terrain'
 import { inside } from './shared'
@@ -29,6 +30,14 @@ export const regions = [
     bud: '#ffce55',
     magic: '#ff9852',
   },
+  {
+    sky: '#163854', floor: ['#517b90','#51718a','#54758b','#577d94'],
+    rock: '#203759', rim: '#90cadd', leaf: '#28618a', bud: '#efffff', magic: '#8bffff',
+  },
+  {
+    sky: '#583346', floor: ['#826952','#78594b','#86634d','#785d50'],
+    rock: '#493141', rim: '#d79c65', leaf: '#af3831', bud: '#ffe784', magic: '#ffd172',
+  },
 ]
 type Region = (typeof regions)[number]
 export function terrace(b: Deck, bridges: Deck[], pal: Region, lobby = false) {
@@ -36,27 +45,30 @@ export function terrace(b: Deck, bridges: Deck[], pal: Region, lobby = false) {
     put = a.local(b.x, b.base, b.y)
   let seed = (b.x * 71 + b.y * 13) | 0
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  put('block', pal.rock, 0, -102, 0, b.w + 9, 175, b.h + 9)
-  put('box', gold, 0, -32, 0, b.w + 10, 5, b.h + 10)
-  const nx = Math.round(b.w / 112),
-    nz = Math.round(b.h / 112),
-    w = b.w / nx,
-    d = b.h / nz
-  put('box', ink, 0, -13, 0, b.w, 18, b.h)
-  for (let i = 0; i < nx; i++)
-    for (let j = 0; j < nz; j++) {
-      const x = (i + 0.5) * w - b.w / 2,
-        z = (j + 0.5) * d - b.h / 2
-      put('block', pal.floor[Math.floor(rand() * 4)]!, x, -10, z, w - 0.8, 20, d - 0.8)
-      if (rand() < 0.19)
-        for (let k = 0; k < 3; k++)
-          put('rock', pal.rim, x + rand() * 26, 0, z + rand() * 15, 2 + rand() * 6, 1.4, 2, k)
+  if (!lobby) floor(put, b, regions.indexOf(pal), rand)
+  else {
+    put('block', pal.rock, 0, -102, 0, b.w + 9, 175, b.h + 9)
+    put('box', gold, 0, -32, 0, b.w + 10, 5, b.h + 10)
+    const nx = Math.round(b.w / 112),
+      nz = Math.round(b.h / 112),
+      w = b.w / nx,
+      d = b.h / nz
+    put('box', ink, 0, -13, 0, b.w, 18, b.h)
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < nz; j++) {
+        const x = (i + 0.5) * w - b.w / 2,
+          z = (j + 0.5) * d - b.h / 2
+        put('block', pal.floor[Math.floor(rand() * 4)]!, x, -10, z, w - 0.8, 20, d - 0.8)
+        if (rand() < 0.19)
+          for (let k = 0; k < 3; k++)
+            put('rock', pal.rim, x + rand() * 26, 0, z + rand() * 15, 2 + rand() * 6, 1.4, 2, k)
+      }
+    for (const r of [142, 155, 161]) put('wire', r === 155 ? gold : pal.rock, 0, 1, 0, r, 0.55 * r, r)
+    for (let i = 0; i < 16; i++) {
+      const f = a.local(b.x, b.base, b.y, (i * tau) / 16)
+      f('block', i % 4 ? pal.rim : gold, 0, 1, 149, i % 4 ? 5 : 14, 2, i % 4 ? 12 : 28)
+      if (!(i % 4)) f('block', gold, 0, 1, 119, 15, 2, 15, Math.PI / 4)
     }
-  for (const r of [142, 155, 161]) put('wire', r === 155 ? gold : pal.rock, 0, 1, 0, r, 0.55 * r, r)
-  for (let i = 0; i < 16; i++) {
-    const f = a.local(b.x, b.base, b.y, (i * tau) / 16)
-    f('block', i % 4 ? pal.rim : gold, 0, 1, 149, i % 4 ? 5 : 14, 2, i % 4 ? 12 : 28)
-    if (!(i % 4)) f('block', gold, 0, 1, 119, 15, 2, 15, Math.PI / 4)
   }
   for (let side = 0; side < 4; side++) {
     const angle = (side * Math.PI) / 2,
@@ -73,51 +85,16 @@ export function terrace(b: Deck, bridges: Deck[], pal: Region, lobby = false) {
       const x = (i + 0.5) * step - len / 2,
         p = at(x, edge)
       if (bridges.some((k) => inside(p, k, -step / 2))) continue
+      if (!lobby) {
+        boundary(wall, regions.indexOf(pal), side, x, edge, step, i, rand)
+        continue
+      }
       const depth = 100 + rand() * 240
       wall('rock', pal.rock, x, -depth * 0.74, edge - 32, step * 0.86, depth * 0.7, 67, rand())
       wall('block', pal.rim, x, -5, edge + 5, step - 2, 27, 27)
       wall('box', pal.rock, x, 0.55, edge - 24, step, 1, 9)
       wall('box', gold, x, 0.8, edge - 34, step, 1, 2)
       if (i % 3 === 1) wall('block', gold, x, 1, edge - 24, 13, 2, 13, Math.PI / 4)
-      // Each region has its own skyline, kept outside the walkable edge.
-      if (side === 2 && i % 4 === 1 && !lobby) {
-        const v = edge + 66
-        if (pal === regions[0]) {
-          for (const k of [-1, 1]) {
-            wall('cap', '#5c4341', x + 21 * k, 8, v, 13, 108, 12, 0, -k * 0.39)
-            for (let j = 0; j < 4; j++) {
-              wall(
-                'rock',
-                j % 2 ? '#226461' : pal.leaf,
-                x + k * (30 + 16 * j),
-                61 + 15 * j,
-                v + 12 * j,
-                44,
-                27,
-                44,
-                j,
-              )
-              wall('spike', pal.leaf, x + k * (25 + 14 * j), 32 + 11 * j, v + 16, 5, 84, 7, 0, Math.PI)
-            }
-          }
-          wall('spike', pal.bud, x, 124, v, 16, 41, 16)
-        } else if (pal === regions[1]) {
-          for (let j = -3; j <= 3; j++) {
-            const h = 198 - 39 * Math.abs(j)
-            wall('gem', j % 2 ? '#945ea2' : '#684476', x + 20 * j, 43, v, 27, h, 26, j, -0.16 * j)
-            wall('gem', pal.magic, x + 23 * j, 54 + h * 0.64, v - 16, 5, 26, 5, j, -0.16 * j, 0, 'fire')
-          }
-        } else {
-          for (const k of [-1, 1]) {
-            wall('cap', pal.rock, x + k * 48, 0, v, 27, 187, 27)
-            wall('spike', gold, x + k * 48, 214, v, 21, 66, 21)
-          }
-          wall('block', gold, x, 164, v, 148, 19, 34)
-          wall('block', pal.leaf, x, 97, v, 68, 126, 9)
-          wall('gem', gold, x, 103, v - 8, 21, 42, 6)
-          wall('gem', pal.magic, x, 103, v - 14, 11, 24, 4, 0, 0, 0, 'fire')
-        }
-      }
       if (lobby && side === 0) continue
       if (i === 0 || i === n - 1 || rand() < 0.17) {
         const h = side === 0 ? 26 : 45 + rand() * 128

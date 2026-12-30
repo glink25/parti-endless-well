@@ -40,7 +40,7 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
             : hero.name
           : u.expires
             ? ''
-            : (u.elite ? '精英 ' : '') + (u.underground ? '潜地' : u.kind),
+            : (u.elite ? '精英 ' : '') + (u.underground ? '潜地' : (u.model ?? u.kind)),
     )
     label(
       { x: foot.x, y: foot.y + 29 },
@@ -196,8 +196,9 @@ export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: numbe
       active ? '#21535585' : r.done ? '#183c426b' : '#24314366',
       active ? gold : r.done ? '#539f96' : '#586879',
     )
-    if (active && ['高台', '岩柱', '符墙'].includes(r.feature.kind)) {
-      const q = project(r.feature)
+    if (active) for (const feature of [r.feature, ...r.extras]) {
+      if (!['高台', '岩柱', '符墙'].includes(feature.kind)) continue
+      const q = project(feature)
       c.fillStyle = '#101d29'
       c.fillRect(q.x - 2, q.y - 3, 4, 6)
     }

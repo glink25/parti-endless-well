@@ -1,3 +1,4 @@
+import { ambience } from './habitats'
 import { Snowfall } from './snow'
 import { weatherMix } from './surfaces'
 import { Pipeline } from './pipeline'
@@ -99,8 +100,9 @@ export class Vault {
   ) {
     const lobby = !s || s.mode === 'wait' || s.mode === 'win',
       t = performance.now() / 1000
-    const key = lobby ? 'title' : s.seed + '-' + s.level
-    const pal = regions[lobby ? 0 : s.level]!,
+    const palette = lobby ? 0 : (s.training?.region ?? s.level)
+    const key = lobby ? 'title' : s.seed + '-' + palette
+    const pal = regions[palette]!,
       c = pal.magic
     const { camera: cam, scene, gl, live: a, sun, ground: g } = this
     if (s && this.lastTick !== s.clock) {
@@ -112,10 +114,10 @@ export class Vault {
     this.h = h
     this.extent = lobby ? Math.max(227, (215 * h) / w) : Math.min(580, Math.max(314, (470 * h) / w))
     if (this.key !== key) {
-      this.key = key
-      this.pipeline.reset()
       for (const m of this.chunks.values()) m.dispose()
       this.chunks.clear()
+      this.key = key
+      this.pipeline.reset()
       this.poses.clear()
       this.bursts = []
       this.hits = []
@@ -178,13 +180,29 @@ export class Vault {
         scene.add(chunk.group)
       }
       if (chunk) chunk.group.visible = show
+      if (!lobby && show && !this.land.bridges.includes(b))
+        ambience(a.local(b.x, b.base, b.y), b, palette, t)
+    }
+    if (!lobby) {
+      // A continuous ground plane fills the view beyond the walkable perimeter.
+      const ground = ['#203d2c', '#163a42', '#15131e', '#608698', '#955337'][palette]!
+      a.put('box', ground, x, -92, z, 6000, 12, 6000)
+      for (let i = 0; i < 50; i++) {
+        const u = Math.floor(x / 225) * 225 + (i % 10 - 5) * 225
+        const v = Math.floor(z / 320) * 320 + (Math.floor(i / 10) - 2) * 320
+        const seed = Math.sin(u * .137 + v * .014)
+        if (palette === 1) {
+          const r = 32 + 21 * Math.sin(t * 1.4 + seed * 8)
+          a.put('wire', '#39645b', u, -84, v, r, 1, r)
+        } else if (palette !== 2) {
+          a.put('rock', palette === 0 ? '#2f5131' : palette === 3 ? '#aecbd6' : '#c48541', u, -105, v, 170, 48 + seed * 13, 120, seed)
+        }
+      }
     }
     // Broken columns recede into the mist underneath the traversable decks.
-    for (let i = 0; i < 96; i++) {
-      const u = lobby ? Math.sin(i * 13) * 1140 : (i % 12) * 780 - 280,
-        v = lobby ? -320 - ((i * 127) % 960) : Math.floor(i / 12) * 790
-      if (!lobby && !this.visible({ x: u, y: v }, 700)) continue
-      const top = lobby ? Math.sin(i * 44) * 245 - 60 : -210 + Math.sin(i * 42) * 125
+    if (lobby) for (let i = 0; i < 96; i++) {
+      const u = Math.sin(i * 13) * 1140, v = -320 - ((i * 127) % 960)
+      const top = Math.sin(i * 44) * 245 - 60
       const r = 25 + ((i * 59) % 90)
       a.put('cap', pal.rock, u, -1020, v, r, 1020 + top, r, i)
       a.put('drum', pal.rim, u, top, v, r * 0.81, 16, r * 0.81, i)
@@ -218,8 +236,6 @@ export class Vault {
     } else {
       for (const r of s.rooms) {
         if (r !== s.rooms[s.current] && !this.visible(r, Math.max(r.w, r.h) / 2)) continue
-        const f = r.feature,
-          p = a.local(f.x, g(f), f.y)
         const seal = (q: Pt, radius: number, color: string, on = true) => {
           const b = a.local(q.x, g(q), q.y, 0, radius)
           b('disc', ink, 0, 0.016, 0, 1)
@@ -244,35 +260,56 @@ export class Vault {
           }
           if (on) b('mist', color, 0, 0.08, 0, 1.3, 1, 1.3, 0, 0, 0, 'aura')
         }
-        if (f.kind === '岩柱' || f.kind === '符墙') {
-          const wall = f.kind === '符墙'
-          if (wall) p('block', pal.rock, 0, 31, 0, 42, 62, 220)
-          for (let i = 0; i < 7; i++) {
-            const u = wall ? 0 : Math.sin(i * 2.4) * f.r * 0.55,
-              v = wall ? (i - 3) * 30 : Math.cos(i * 2.4) * f.r * 0.55
-            const radius = wall ? 19 : f.r * 0.5,
-              h = wall ? 74 : 46 + Math.sin(i * 12) * 32
-            p('cap', pal.rock, u, 0, v, radius, h, radius, i)
-            p('cap', pal.rim, u, h, v, radius * 0.88, 8, radius * 0.88, i)
-            p('gem', i % 3 ? pal.leaf : c, u, h + 11, v, 8, 20, 8, i, 0.29)
+        for (const f of [r.feature, ...r.extras]) {
+          const p = a.local(f.x, g(f), f.y)
+          if (f.kind === '岩柱' || f.kind === '符墙') {
+            const wall = f.kind === '符墙'
+            if (palette === 0) {
+              if (wall) {
+                for (let i = -5; i <= 5; i++) {
+                  const h = 60 + 13 * Math.sin(i * 8)
+                  p('cap', '#583b31', 0, 0, i * 19, 16, h, 13)
+                  p('drum', '#c19158', 0, h, i * 19, 10, 2, 9)
+                }
+                for (const side of [-1, 1]) p('block', '#805038', side * 14, 34, 0, 9, 11, 220)
+              } else {
+                p('cap', '#553728', 0, 0, 0, f.r, 75, f.r)
+                p('drum', '#b98049', 0, 75, 0, f.r * .67, 2, f.r * .67)
+                for (let j = 1; j < 4; j++)
+                  p('wire', '#815630', 0, 77, 0, j * f.r * .16, 1, j * f.r * .16)
+                for (let j = 0; j < 6; j++)
+                  p('rock', '#638b44', Math.sin(j) * f.r * .7, 64, Math.cos(j) * f.r * .7, 17, 12, 20, j)
+              }
+              continue
+            }
+            if (wall) p('block', pal.rock, 0, 31, 0, 42, 62, 220)
+            for (let i = 0; i < 7; i++) {
+              const u = wall ? 0 : Math.sin(i * 2.4) * f.r * 0.55,
+                v = wall ? (i - 3) * 30 : Math.cos(i * 2.4) * f.r * 0.55
+              const radius = wall ? 19 : f.r * 0.5,
+                h = wall ? 74 : 46 + Math.sin(i * 12) * 32
+              p('cap', pal.rock, u, 0, v, radius, h, radius, i)
+              p('cap', pal.rim, u, h, v, radius * 0.88, 8, radius * 0.88, i)
+              p('gem', i % 3 ? pal.leaf : c, u, h + 11, v, 8, 20, 8, i, 0.29)
+            }
+          } else if (f.kind === '起点') seal(f, f.r, c)
+          else if (f.kind === '高台') {
+            const base = a.local(f.x, g(r), f.y)
+            base('drum', pal.rock, 0, 42, 0, 88, 84, 88)
+            base('drum', gold, 0, 82, 0, 91, 6, 91)
+            for (let j = 0; j < 8; j++)
+              base(
+                'block',
+                pal.rim,
+                Math.sin((j * tau) / 8) * 80,
+                95,
+                Math.cos((j * tau) / 8) * 80,
+                24,
+                22,
+                20,
+                (j * tau) / 8,
+              )
           }
-        } else if (f.kind === '起点') seal(f, f.r, c)
-        else if (f.kind === '高台') {
-          const base = a.local(f.x, g(r), f.y)
-          base('drum', pal.rock, 0, 42, 0, 88, 84, 88)
-          base('drum', gold, 0, 82, 0, 91, 6, 91)
-          for (let j = 0; j < 8; j++)
-            base(
-              'block',
-              pal.rim,
-              Math.sin((j * tau) / 8) * 80,
-              95,
-              Math.cos((j * tau) / 8) * 80,
-              24,
-              22,
-              20,
-              (j * tau) / 8,
-            )
         }
         if (s.current === vendorRoom(s) && r === s.rooms[s.current] && r.done) {
           const shop = vendor(s)
@@ -404,7 +441,7 @@ export class Vault {
           g(u),
           u.y,
           u.r,
-          u.kind,
+          u.model ?? u.kind,
           pose.angle,
           u.flags.冻 ? 0 : t,
           pose.stride,
@@ -475,7 +512,7 @@ export class Vault {
             last = q
           }
         }
-        spell(a, g, f, clock, t)
+        spell(a, g, f, clock, t, bodies)
         if (f.a.name === '黑洞' || f.a.name === '陨石' || f.a.name === '遗迹烈焰') {
           const hole = f.a.name === '黑洞'
           this.pipeline.add(

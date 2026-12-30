@@ -14,6 +14,7 @@ export type Chamber = Box & {
   next: number
   count: number
   phase: number
+  extras: Chamber["feature"][]
   feature: Pt & { kind: string; r: number; at: number }
 }
 export type Item = {
@@ -26,6 +27,7 @@ export type Item = {
   code?: string
 }
 export type Body = Pt & {
+  model?: string
   id: string
   kind: string
   hp: number
@@ -88,7 +90,7 @@ export type Effect = Pt & {
 export interface RoomState {
   host: string
   mode: 'wait' | 'play' | 'win' | 'lost'
-  training?: { targets: { id: string; ready: number }[] }
+  training?: { region: number; targets: { id: string; ready: number; model: number }[] }
   triggers?: Record<number, { start: number; count: number }>
   current: number
   seed: number

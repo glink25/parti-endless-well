@@ -40,6 +40,48 @@ export function actor(
   }
   p('mist', '#03061a', 0, 2, 0, 43, 1, 39, 0, 0, 0, 'shade')
   const eye = hero ? '#86ffef' : bow ? '#f9aaff' : '#ff693b'
+  if (kind === '霜蛾') {
+    const h = 42 + 5 * Math.sin(t * 6) + cast * 10
+    const flap = .45 + Math.sin(t * 14) * (.65 - .5 * cast)
+    for (const side of [-1, 1]) {
+      for (const back of [0, 1]) {
+        const span = back ? 15 : 24
+        const u = side * (5 + span * Math.cos(flap))
+        const v = h + span * Math.sin(flap)
+        p('leaf', back ? '#385caa' : '#82dcff', u, v, 5 - back * 19, span, 3, 14 - back * 4, 0, side * flap)
+        p('rock', ink, u, v + 3, 5 - back * 19, 6, 2, 6, 0, side * flap)
+        p('rock', light, u, v + 5, 5 - back * 19, 3, 2, 3, 0, side * flap, 0, 'fire')
+      }
+      p('spike', ivory, side * 7, h + 10, 16, 2, 19, 2, 0, -side * .4, .5)
+    }
+    p('drop', ink, 0, h, -3, 9, 21, 9, 0, 0, -1.57)
+    p('gem', '#baffff', 0, h, 16, 5 + cast * 4, 6, 9, 0, 0, 0, 'fire')
+    return
+  }
+  if (kind === '熔甲蟹') {
+    const h = 18 + bob + cast * 6
+    p('rock', '#441f32', 0, h, 0, 24, 16, 19)
+    p('rock', '#ff6922', 0, h + 7, 0, 21, 11 + cast * 6, 17, 0, 0, 0, 'fire')
+    for (const side of [-1, 1]) {
+      p('rock', '#952e22', side * (9 + cast * 5), h + 12, -3, 12, 11, 18, 0, side * .4)
+      for (let i = -1; i <= 1; i++)
+        p('spike', '#763035', side * 22, 10 + side * step * i * 3, i * 10, 6, 31, 6, 0, side * 3.85)
+      p('rock', light, side * 8, h + 5, 17, 4, 4, 3, 0, 0, 0, 'fire')
+      p('drop', '#df4521', side * 20, h + cast * 14, 21, 10, 16, 9, 0, side * .4, 1 - cast)
+    }
+    return
+  }
+  if (kind === '潮灵') {
+    const h = 42 + 6 * Math.sin(t * 4) + cast * 9
+    for (let j = 0; j < 7; j++) {
+      const theta = j * tau / 7 + t
+      p('drop', '#4fbcbf', Math.sin(theta) * 14, h - 15, Math.cos(theta) * 14, 4, 19 + 6 * Math.sin(t * 5 + j), 4, theta, .36)
+    }
+    p('hood', '#177391', 0, h, 0, 24, 25, 24)
+    p('band', '#78ffff', 0, h + 2, 0, 24, 30, 24, 0, 0, 0, 'fire')
+    p('gem', light, 0, h + 10, 21, 4 + cast * 5, 7, 4, 0, 0, 0, 'fire')
+    return
+  }
   if (kind === '稻草人') {
     const straw = '#edbc59'
     p('block', '#804729', 0, 23, 0, 8, 48, 8)

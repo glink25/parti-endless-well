@@ -25,13 +25,8 @@ jobs:
           rm -f dist/.gitkeep
           git add -f -- dist
           tree=$(git write-tree --prefix=dist/)
-          parents=()
-          if git ls-remote --exit-code origin refs/heads/parti-package >/dev/null; then
-            git fetch origin refs/heads/parti-package
-            parents=(-p FETCH_HEAD)
-          fi
-          package=$(git commit-tree "$tree" "${parents[@]}" -m "Package $TAG from $GITHUB_SHA")
-          git push origin "$package:refs/heads/parti-package"
+          package=$(git commit-tree "$tree" -m "Package $TAG from $GITHUB_SHA")
+          git push origin "$package:refs/heads/parti-package-$TAG"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

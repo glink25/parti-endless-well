@@ -77,6 +77,9 @@ for (let seed = 0; seed < 1000; seed++)
 
     assert.equal(s.rooms.length, 6)
     assert.equal(s.paths.length, 5)
+    assert.equal(new Set(s.rooms.slice(1, 5).map(r => r.label)).size, 4)
+    for (const room of s.rooms)
+      for (const obstacle of room.extras) assert.ok(solid(s, obstacle, 0))
     for (const [i, r] of s.rooms.entries()) {
       assert.deepEqual(
         r.links,
@@ -493,3 +496,55 @@ import { die } from '../game/battle'
   assert.equal(practice.mode, 'play')
   assert.equal(practice.drops.length, 0)
 }
+
+const themes = new Set<number>()
+for (let seed = 0; seed < 100; seed++) {
+  const practice = run(1, seed)
+  prepareTraining(practice)
+  const theme = practice.training!.region
+  themes.add(theme)
+  advance(practice, practice.clock + 95000, () => {})
+  assert.equal(practice.training!.region, theme)
+}
+assert.deepEqual(themes, new Set([0, 1, 2, 3, 4]))
+for (const [kind, name] of [['霜蛾', '霜针'], ['熔甲蟹', '熔壳爆裂'], ['潮灵', '逆潮']] as const) {
+  const game = run(1)
+  const hero = game.party.p0!
+  const foe = body('e', kind, { x: hero.x + 100, y: hero.y }, 0, 100, 24)
+  game.units.push(foe)
+  tick(game)
+  assert.equal(foe.job?.a.name, name)
+  for (let i = 0; i < 26; i++) tick(game)
+  assert.ok(hero.hp < hero.max, kind)
+}
+console.log('Training scenery stays fixed and three new enemy attacks resolve')
+
+{
+  const practice = run(1, 7)
+  prepareTraining(practice)
+  const models = new Set<string>()
+  for (let round = 0; round < 9; round++) {
+    const before = practice.units.map(u => u.model)
+    assert.equal(new Set(before).size, 3)
+    for (const target of practice.units) {
+      assert.equal(target.kind, '稻草人')
+      assert.ok(target.model && !target.job)
+      models.add(target.model)
+      die(practice, target)
+    }
+    tick(practice)
+    advance(practice, practice.clock + 1500, () => {})
+    assert.equal(practice.units.length, 3)
+    practice.units.forEach((target, i) => assert.notEqual(target.model, before[i]))
+  }
+  assert.equal(models.size, 9)
+  for (let i = 0; i < 10; i++) {
+    const target = practice.units[2]!
+    die(practice, target)
+    tick(practice)
+    advance(practice, practice.clock + 1500, () => {})
+    assert.notEqual(practice.units[2]!.model, target.model)
+    assert.equal(new Set(practice.units.map(u => u.model)).size, 3)
+  }
+}
+console.log('Training targets cycle through nine models without duplicates')

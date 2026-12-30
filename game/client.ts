@@ -189,7 +189,7 @@ function sheet() {
       movementTip() +
       '</p>'
     if (s?.training) {
-      out = '<h3>训练场</h3><p>出生点旁可无限购买卷轴。稻草人被击倒后会重生。</p>' +
+      out = '<h3>训练场</h3><p>出生点旁可无限购买卷轴。训练靶倒下后会换成另一种怪物外观。</p>' +
         (s.host === id ? button('结束全队训练', '结束训练') : '由房主结束训练') + out
     }
     for (const bus of ['music', 'effects'] as const) {

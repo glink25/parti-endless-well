@@ -2,7 +2,7 @@ name: check
 on:
   pull_request:
   push:
-    branches-ignore: [parti-package]
+    branches-ignore: [parti-package, 'parti-package-v*']
 permissions:
   contents: read
 jobs:

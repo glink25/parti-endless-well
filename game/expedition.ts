@@ -1,6 +1,6 @@
 import { art, channel, specials } from './magic'
 import { body, activate, effects } from './battle'
-import { move, open, enter, stage, randomStream } from './map'
+import { move, open, enter, stage, randomStream, regionCount } from './map'
 import { gear, mods, stock } from './items'
 import {
   along,
@@ -23,6 +23,9 @@ const stats: Record<string, [number, number, number, number]> = {
   守卫: [120, 58, 31, 3],
   钻地兽: [105, 120, 24, 3],
   高台术士: [85, 0, 23, 4],
+  霜蛾: [54, 86, 22, 2],
+  熔甲蟹: [126, 70, 29, 3],
+  潮灵: [76, 62, 24, 2],
   首领: [1600, 68, 58, 0],
 }
 export function roster(r: Chamber, roll: () => number) {
@@ -33,7 +36,7 @@ export function roster(r: Chamber, roll: () => number) {
     budget -= 4
   }
   while (budget > 0) {
-    const choices = ['追击者', '射手', '守卫', '钻地兽'].filter((k) => stats[k]![3] <= budget)
+    const choices = ['追击者', '射手', '守卫', '钻地兽', '霜蛾', '熔甲蟹', '潮灵'].filter((k) => stats[k]![3] <= budget)
     const name = choices[Math.floor(roll() * choices.length)]!
     names.push(name)
     budget -= stats[name]![3]
@@ -142,6 +145,30 @@ function decide(s: RoomState, u: Body, dt: number) {
     if (now >= u.until) cast(art('星火', '冲击', 1200, 2800, 1800, 90, 180, { 火: 18 }))
     return
   }
+  if (u.kind === '霜蛾') {
+    if (d > 380) walk(100)
+    else if (now >= u.until) {
+      cast(art('霜针', '飞弹', 550, 1350, 480, 11, 1800, { 冰: 8 }, { 冰: 42 }, 0, 330))
+      u.cycle = 1 - (u.cycle ?? 0)
+    } else {
+      const turn = (u.cycle ? 1 : -1) * (d < 180 ? 2.3 : 1.3)
+      move(s, u, along(u, u.angle + turn, 100), speed * dt)
+    }
+    return
+  }
+  if (u.kind === '熔甲蟹') {
+    if (d > 145) walk(100)
+    else if (now >= u.until)
+      cast(art('熔壳爆裂', '冲击', 980, 1750, 0, 159, 220, { 火: 15 }, { 火: 42 }, 120), point(u))
+    return
+  }
+  if (u.kind === '潮灵') {
+    if (d > 455) walk(100)
+    else if (now >= u.until)
+      cast(art('逆潮', '冲击', 1050, 1950, 460, 114, 240, { 水: 7 }, { 水: 100 }, -155))
+    else if (d < 210) walk(-100)
+    return
+  }
   if (u.kind === '射手') {
     if (d <= 390 && now >= u.until)
       cast(art('雷纹弹', '飞弹', 675, 990, 410, 13, 2400, { 雷: 9 }, { 雷: 45 }, 0, 260))
@@ -240,8 +267,9 @@ function encounter(s: RoomState) {
   if (s.current === 2) stock(s, gathering(s).total, randomStream(s, 2, 153))
   if (boss) s.mode = 'win'
 }
+const trainingModels = ['追击者', '射手', '守卫', '钻地兽', '高台术士', '霜蛾', '熔甲蟹', '潮灵', '首领']
 export function prepareTraining(s: RoomState) {
-  s.training = { targets: Array.from({ length: 3 }, () => ({ id: '', ready: 0 })) }
+  s.training = { region: Math.floor(randomStream(s, 0, 533)() * regionCount), targets: Array.from({ length: 3 }, (_, i) => ({ id: '', ready: 0, model: (s.seed + i * 3) % trainingModels.length })) }
   stage(s)
   s.book = Object.keys(specials)
   stock(s, living(s).length, randomStream(s, 0, 71))
@@ -254,12 +282,18 @@ function refreshTraining(s: RoomState) {
     if (slot.id && s.units.some(u => u.id === slot.id)) return
     if (slot.id) {
       slot.id = ''
+      do {
+        slot.model = (slot.model + 1) % trainingModels.length
+      } while (s.training!.targets.some(other => other !== slot && other.model === slot.model))
       slot.ready = s.clock + 1500
     }
     if (slot.ready > s.clock) return
     slot.id = 'dummy-' + ++s.serial
     const pos = { x: room.x + (i === 1 ? 90 : 205), y: room.y + (i - 1) * 145 }
-    s.units.push(body(slot.id, '稻草人', pos, 0, 200, 26))
+    const target = body(slot.id, '稻草人', pos, 0, 200, 26)
+    target.model = trainingModels[slot.model]!
+    target.angle = Math.PI
+    s.units.push(target)
   })
   Object.values(s.party).forEach((p, i) => {
     if (p.hp > 0 || s.clock < p.until) return

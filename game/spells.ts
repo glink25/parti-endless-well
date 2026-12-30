@@ -1,3 +1,4 @@
+import { lightning } from './lightning'
 import { Studio, light, tau } from './atelier'
 import { along, dist, dir, type Pt, type Effect } from './shared'
 import { colors, stroke as trace, stream, mote, glow, type Ground } from './elements'
@@ -9,7 +10,7 @@ export function circle(a: Studio, g: Ground, p: Pt, r: number, c: string, start 
   for (let i = 0; i < n; i++)
     trace(a, g, along(p, start + (i * span) / n, r), along(p, start + ((i + 1) * span) / n, r), c, 2.4)
 }
-export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number) {
+export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number, bodies: readonly (Pt & { id: string })[]) {
   const { angle, a: art } = f,
     { form, r, range } = art
   const key = form === '喷射' && f.code ? f.code.at(-1)! : (Object.keys(art.hit)[0] ?? '盾')
@@ -21,9 +22,9 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number)
   if (clock < f.born) {
     if (art.name === '陨石') {
       const h = 32 + 365 * Math.max(0, -age)
-      p('rock', '#54293a', 0, h, 0, 41, 44, 41, t)
-      for (let i = 0; i < 8; i++)
-        p('spike', i % 2 ? c : light, Math.sin(i) * 26, h + 38, Math.cos(i) * 26, 13, 96, 13)
+      p('rock', '#ffffff', 0, h, 0, 41, 44, 41, t, t * 3, 0, 'magma')
+      for (let i = 0; i < 5; i++)
+        p('halo', '#ffac52', Math.sin(i) * 24, h + 59, Math.cos(i) * 24, 44, 114 + 18 * Math.sin(t * 15 + i), 1, 0, .1 * Math.sin(t * 7 + i), -.55, 'plume')
     }
     circle(a, g, f, r, c)
     circle(a, g, f, r * Math.min(1, (f.born - clock) / Math.max(1, art.delay)), light)
@@ -51,16 +52,58 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number)
         }
         trace(a, g, prev, q, accent, 4, 27 + Math.max(3, r / 2))
         a.put('mist', c, q.x, g(q) + 3, q.y, 42, 1, 42, 0, 0, 0, 'aura')
-        if (j % 3 === 0) {
+        if (art.name === '生命烈焰' || art.name === '冻结水流') {
+          const fire = art.name === '生命烈焰'
+          const phase = j * .8 - t * 14
+          const flow = a.local(q.x, g(q) + 26, q.y, Math.PI / 2 - dir(u, v))
+          flow('halo', fire ? '#ffb557' : '#60dcff', Math.sin(phase) * 8, Math.cos(phase) * 6, 0,
+            19, 39, 1, 0, 0, 1.45, fire ? 'plume' : 'steam')
+          if (j === n) {
+            glow(flow, fire ? '#ff691f' : '#7deaff', 0, 0, 0, 63)
+            for (let b = 0; b < 8; b++) {
+              const z = (t * 3 + b * .618) % 1
+              mote(flow, fire ? '火' : '冰', z * 32 * Math.sin(b * 4), z * (fire ? 46 : 25 * Math.cos(b)), -z * 26, 5 * (1 - z), b)
+            }
+          }
+        } else if (j % 3 === 0) {
           const vfx = a.local(q.x, g(q) + 26, q.y, Math.PI / 2 - dir(u, v))
-          if (art.name === '冻结水流') vfx('gem', light, 0, 0, 0, 4, 15, 6, 0, t * 4 + j, 0, 'fire')
-          else vfx('band', accent, 0, 0, 0, 12 + Math.sin(t * 9 + j) * 3, 22, 12, 0, 0, 1.57, 'fire')
+          vfx('band', accent, 0, 0, 0, 12 + Math.sin(t * 9 + j) * 3, 22, 12, 0, 0, 1.57, 'fire')
         }
         prev = q
       }
     }
   } else if (form === '飞弹') {
-    const spear = art.name === '寒冰长矛'
+    if (art.name === '熔岩弹' || art.name === '寒冰长矛' || art.name === '碎冰岩弹') {
+      // Anchor the discharge to the muzzle even as the projectile moves away.
+      const u = (clock - f.born) / 290
+      if (u < 1) {
+        const origin = along(f, angle, -f.travel)
+        const flash = a.local(origin.x, g(origin) + 26, origin.y, Math.PI / 2 - angle)
+        const molten = art.name === '熔岩弹'
+        glow(flash, molten ? '#ff832a' : '#95efff', 0, 0, 0, 83 * (1 - u))
+        for (let i = 0; i < 10; i++) {
+          const theta = i * 2.4
+          const spread = (20 + i * 3) * Math.sqrt(u)
+          const w = (1 - u) * 5
+          flash(molten ? 'halo' : 'prism', molten ? '#ffb147' : '#acffff',
+            Math.cos(theta) * spread, Math.sin(theta) * spread - 15 * u * u, u * (i * 8 - 20),
+            w, w * 3, w, 0, theta, .8, molten ? 'plume' : 'fire')
+        }
+      }
+    }
+    if (art.name === '熔岩弹') {
+      for (let i = 0; i < 9; i++) {
+        const u = (i + (t * 18 % 1)) / 9
+        const q = along(f, angle, -Math.min(f.travel, 122 * u))
+        const w = r * (1 - u)
+        a.put('halo', '#ffac56', q.x, g(q) + 26 + u * u * 29, q.y, w * 2, w * 3, 1,
+          Math.PI / 2 - angle, Math.sin(t * 8 + i) * .22, -1.44, 'plume')
+      }
+      p('rock', '#ffffff', 0, 26, 0, r, r, r, t * 5, t * 7, 0, 'magma')
+      glow(p, '#ff5411', 0, 26, 0, 4 * r)
+      return
+    }
+    const spear = art.name === '寒冰长矛' || art.name === '霜针'
     const shell = a.local(f.x, g(f) + 26, f.y, Math.PI / 2 - angle)
     if (spear) shell('gem', light, 0, 0, 13, 8, 8, 48, 0, 0, 0, 'fire')
     else
@@ -107,13 +150,35 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number)
   } else if (r > 0) {
     circle(a, g, f, r, c)
     if (art.name === '黑洞') return
-    p('disc', c, 0, 2, 0, r, 1, r, 0, 0, 0, 'pool')
+    p('disc', c, 0, 3.3, 0, r, 1, r, 0, 0, 0, 'pool')
     p('mist', c, 0, 4, 0, r * 1.5, 1, r * 1.5, 0, 0, 0, 'aura')
+    if (art.name === '连锁治疗' || art.name === '导电水链') {
+      const heal = art.name === '连锁治疗'
+      const u = (clock - f.born) % 350 / 350
+      const radius = r * Math.sqrt(u)
+      p('mist', heal ? '#76ffae' : '#7acfff', 0, 5, 0, radius, 1, radius, 0, 0, 0, 'foam')
+      for (const target of bodies) {
+        if (!(f.hits[target.id]! > clock)) continue
+        const phi = dir(f, target), length = dist(f, target)
+        let last: Pt = f
+        for (let i = 1; i <= 12; i++) {
+          const v = i / 12
+          const wave = heal ? Math.sin(v * tau - u * tau) : Math.sin(i * 22 + Math.floor(t * 18))
+          const q = along(along(f, phi, length * v), phi + Math.PI / 2, 14 * wave * Math.sin(Math.PI * v))
+          trace(a, g, last, q, heal ? '#68ffb0' : '#ac89ff', 8, 17, 'shine')
+          trace(a, g, last, q, light, 2, 18)
+          if (Math.abs(u - v) < .06) glow(a.local(q.x, g(q), q.y), c, 0, 20, 0, 33)
+          last = q
+        }
+        glow(a.local(target.x, g(target), target.y), c, 0, 10 + 50 * u, 0, 64 * (1 - u))
+      }
+      return
+    }
     signature(a, g, f, t, age, c)
-    if (art.name === '重力井') return
+    if (['重力井', '蒸汽云', '火焰环', '雷击术', '雷暴领域', '生命之泉', '潮汐冲击', '逆潮'].includes(art.name)) return
     for (let i = 0; i < 26; i++) {
       const z = art.life < 400 ? Math.min(age, 1) : (t + i * 0.618) % 1,
-        q = along(f, i * 1.83 + t * 0.42, r * (0.25 + 0.72 * z))
+        q = along(f, i * 1.83, r * (0.25 + 0.72 * z))
       const h = key === '生' ? 65 * z : Math.sin(z * Math.PI) * 32
       mote(
         a.local(q.x, g(q), q.y),
@@ -194,48 +259,35 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
   const { name, r } = f.a,
     p = a.local(f.x, g(f), f.y)
   if (name === '重力井') {
-    for (let j = 0; j < 3; j++) {
-      const u = 1 - ((t * 0.7 + j / 3) % 1)
-      p('wire', j % 2 ? '#df9964' : light, 0, 7, 0, r * u, 86, r * u, 0, 0, 0, 'fire')
+    // Each stone lifts on its own, accelerates inward, then drops into the well.
+    const elapsed = k * f.a.life / 1000
+    p('disc', '#23162b', 0, 4, 0, 37, 1, 37)
+    for (let i = 0; i < 23; i++) {
+      const u = (elapsed * .94 + i * .618) % 1
+      const theta = i * 2.4
+      const d = (.74 + .22 * Math.sin(i * 8)) * r * (1 - u ** 3)
+      const h = 6 + (36 + 27 * Math.cos(i)) * Math.sin(u * Math.PI)
+      const size = (7 + i % 6) * Math.sin(Math.PI * u) ** .5
+      const x = Math.sin(theta) * d, z = Math.cos(theta) * d
+      p('rock', i % 4 ? '#684450' : '#de8849', x, h, z, size, size * 1.4, size, theta, u * 3)
+      p('mist', '#160f21', x, 4, z, size * 2, 1, size * 2, 0, 0, 0, 'shade')
     }
-    for (let i = 0; i < 15; i++) {
-      const alpha = t * 1.5 + (i * tau) / 15
-      p(
-        'rock',
-        i % 3 ? '#905842' : '#ffbc6c',
-        Math.sin(alpha) * r * 0.63,
-        32 + Math.sin(i + t * 6) * 16,
-        Math.cos(alpha) * r * 0.63,
-        12,
-        15,
-        11,
-        t + i,
-        t * 2,
-      )
-    }
-    p('gem', '#ffbd79', 0, 36, 0, 19, 36, 19, t, 0, 0, 'fire')
-  } else if (['雷暴领域', '雷击术', '导电水链'].includes(name)) {
-    const tick = Math.floor(t * 9)
-    for (let j = 0; j < 3; j++) {
-      const angle = j * 2.09 + tick * 0.72
-      let prev: Pt = f
-      for (let i = 1; i <= 6; i++) {
-        const q = along(f, angle + Math.sin(i * 9 + tick) * 0.21, (r * i) / 6)
-        trace(a, g, prev, q, i % 2 ? c : light, 3, 16)
-        prev = q
-      }
-      if (name !== '导电水链') a.put('gem', c, prev.x, g(prev) + 84, prev.y, 5, 84, 5, 0, 0.13, 0, 'fire')
-    }
+    glow(p, c, 0, 14, 0, 49 + 24 * Math.sin(elapsed * 7))
+  } else if (name === '雷暴领域' || name === '雷击术') {
+    lightning(a, g, f, k * f.a.life)
   } else if (name === '蒸汽云') {
     for (let i = 0; i < 14; i++) {
       const u = (i * 0.618 + t * 0.56) % 1,
         q = along(f, i * 1.93, r * (0.4 + u * 0.44))
-      const size = 32 * Math.sin(u * Math.PI)
-      a.put('rock', '#ffe0cb', q.x, g(q) + u * 66, q.y, size, size, size * 1.32, i, 0, 0, 'pool')
+      const size = (48 + 38 * u) * Math.sin(u * Math.PI)
+      a.put('halo', u < .3 ? '#ffc098' : '#dffaff', q.x + u * 22, g(q) + u * 70, q.y, size, size * 1.2, 1, 0, i + u * 1.5, -.94, 'steam')
     }
   } else if (name === '陨石' || name === '遗迹烈焰') {
+    glow(p, '#ff7632', 0, 21, 0, 195 * (1 - k) ** 2)
     for (let i = 0; i < 15; i++) {
       const q = along(f, i * 2.4, r * Math.sqrt(k))
+      const size = 56 * Math.sin(k * Math.PI)
+      a.put('halo', '#ba9286', q.x, g(q) + 20 * k, q.y, size, size * .72, 1, 0, i, -.92, 'steam')
       a.put(
         'rock',
         i % 2 ? '#5a3134' : c,
@@ -249,54 +301,43 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
         k * 6,
       )
     }
-  } else if (name === '潮汐冲击' || name === '生命之泉') {
+  } else if (name === '逆潮' || name === '潮汐冲击' || name === '生命之泉') {
+    const spring = name === '生命之泉'
     for (let i = 0; i < 3; i++) {
-      const u = (t * 1.2 + i / 3) % 1
-      p(
-        'band',
-        i ? c : light,
-        0,
-        5 + 12 * Math.sin(u * Math.PI),
-        0,
-        r * u,
-        55 * (1 - u),
-        r * u,
-        0,
-        0,
-        0,
-        'fire',
-      )
+      const crest = (k * (spring ? 1 : 5) + i / 3) % 1
+      const radius = r * (name === '逆潮' ? 1 - k : crest) * 1.13
+      p('mist', spring ? '#85ffcb' : '#7ceaff', 0, 5 + i * 3, 0, radius, 1, radius, i * 2, 0, 0, 'foam')
     }
-  } else if (name === '火焰环' || name === '生命屏障') {
-    const fire = name === '火焰环'
+    if (spring) {
+      for (let i = 0; i < 36; i++) {
+        const u = (k * 1.45 + (i % 6) / 6) % 1
+        const theta = Math.floor(i / 6) * tau / 6
+        const d = u * r * .84, h = 4 + 310 * u * (1 - u)
+        const w = 8 * Math.sin(Math.PI * k)
+        glow(p, i % 2 ? '#51ffc3' : '#83eaff', Math.sin(theta) * d, h, Math.cos(theta) * d, w * 2.6)
+        p('drop', '#baffec', Math.sin(theta) * d, h, Math.cos(theta) * d, w * .42, w, w * .42, theta, 0, u * Math.PI, 'fire')
+      }
+    }
+  } else if (name === '火焰环' || name === '熔壳爆裂') {
+    const burst = name === '熔壳爆裂'
+    for (let i = 0; i < 28; i++) {
+      const u = burst ? k : Math.min(1, k * 15)
+      const theta = i * tau / 28
+      const q = along(f, theta, r * .92 * Math.sqrt(u))
+      const h = (28 + 13 * Math.sin(t * 11 + i * 9)) * (burst ? 1 - k : Math.min(1, (1 - k) * 9))
+      a.put('halo', '#ffad54', q.x, g(q) + h * .65, q.y, 33, h * 1.65, 1, 0, .25 * Math.sin(theta), -.76, 'plume')
+    }
+  } else if (name === '生命屏障') {
     for (let i = 0; i < 24; i++) {
-      const q = along(f, (i * tau) / 24, r * 0.94),
-        h = fire ? 24 + 13 * Math.sin(t * 11 + i * 9) : 23
-      a.put(
-        fire ? 'spike' : 'block',
-        fire && i % 3 ? '#ffb235' : c,
-        q.x,
-        g(q) + h,
-        q.y,
-        fire ? 10 : 30,
-        h * 2,
-        8,
-        Math.PI / 2 - (i * tau) / 24,
-        fire ? 0.2 : 0,
-        0,
-        fire ? 'fire' : 'pool',
-      )
+      const theta = i * tau / 24
+      const q = along(f, theta, r * .94)
+      const growth = Math.min(1, Math.max(0, k * 12 - (i % 4) * .15), (1 - k) * 12)
+      const h = growth * (34 + 9 * Math.sin(t * 2 + i))
+      const vine = a.local(q.x, g(q), q.y, Math.PI / 2 - theta)
+      vine('cap', '#24775c', 0, 0, 0, 3, h * 1.45, 3)
+      for (const sign of [-1, 1])
+        vine('leaf', '#58e699', sign * h * .32, h * .78, 0, 9 * growth, h * .73, 4, 0, -sign * .64, .18, 'pool')
+      if (i % 3 === 0) glow(vine, '#aaff9d', 0, h * 1.46, 0, 23 * growth)
     }
-  } else if (name === '连锁治疗') {
-    for (let i = 0; i < 6; i++)
-      trace(
-        a,
-        g,
-        along(f, t + (i * tau) / 6, r * 0.78),
-        along(f, t + ((i + 2) * tau) / 6, r * 0.78),
-        light,
-        2,
-        7,
-      )
   }
 }

@@ -8,7 +8,7 @@ const endpoint = 'repos/' + registry + '/issues'
 
 export async function register(repo) {
   verify(tag)
-  const branch = 'parti-package'
+  const branch = 'parti-package-' + tag
   const remote = gh('api', 'repos/' + repo + '/contents/parti.room.json?ref=' + branch, '--jq', '.content')
   assert.deepEqual(JSON.parse(Buffer.from(remote, 'base64')), room, '市场分支与本地 manifest 不一致')
   const release = JSON.parse(gh('release', 'view', tag, '-R', repo, '--json', 'assets,isDraft,url'))
@@ -31,14 +31,16 @@ export async function register(repo) {
   let number
   if (matches.length) {
     const [id, name, state, author] = matches[0]
-    assert(state === 'open' && author === user && name === title, '原登记已关闭、作者不同或 ref 不匹配，停止更新 #' + id)
+    const previousRef = name.split('@')[1]
+    const managed = /^parti-package(?:-v\d+\.\d+\.\d+)?$/.test(previousRef)
+    assert(state === 'open' && author === user && managed && name === '[parti-room] ' + repo + '@' + previousRef, '原登记已关闭、作者不同或 ref 不匹配，停止更新 #' + id)
     number = id
     const old = JSON.parse(gh('api', endpoint + '/' + id)).body ?? ''
     const left = old.indexOf(start)
     const right = old.indexOf(end)
     assert(left >= 0 && right > left, '已有手动登记，请保留原文并手动更新 #' + id)
     const body = old.slice(0, left) + summary + old.slice(right + end.length)
-    if (body !== old) gh('api', '-X', 'PATCH', endpoint + '/' + id, '-f', 'body=' + body)
+    if (name !== title || body !== old) gh('api', '-X', 'PATCH', endpoint + '/' + id, '-f', 'title=' + title, '-f', 'body=' + body)
   } else {
     number = gh('api', endpoint, '-f', 'title=' + title, '-f', 'body=' + summary, '--jq', '.number')
   }
@@ -46,8 +48,10 @@ export async function register(repo) {
   await until(() => {
     const issue = JSON.parse(gh('api', endpoint + '/' + number))
     assert.equal(issue.state, 'open')
-    const block = issue.body.split('<!-- parti-room:manifest -->')[1] ?? ''
-    return issue.labels.some(label => label.name === 'parti-room') &&
+    const block = issue.body.split('<!-- parti-room:manifest:start -->')[1] ?? ''
+    const source = issue.body.match(/<!-- parti-room:source:(.+?) -->/)?.[1]
+    return issue.title === title && source && JSON.parse(source).primary?.ref === branch &&
+      issue.labels.some(label => label.name === 'parti-room') &&
       new RegExp('"version"\\s*:\\s*"' + room.version.replaceAll('.', '\\.') + '"').test(block)
   }, '未确认本版本上架，请查看 Issue 的审核评论')
   console.log('已确认市场登记 #/editor/market/' + number)

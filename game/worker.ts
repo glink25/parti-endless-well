@@ -2,8 +2,8 @@ import { defineRoom, type RoomContext, type RoomPlayer } from '@parti/worker-sdk
 import { point, dir, type Mage, type Pt, type Actions } from './shared'
 import { channel } from './magic'
 import { body, stop } from './battle'
-import { stage } from './map'
-import { advance } from './expedition'
+import { stage, enter } from './map'
+import { advance, prepareTraining } from './expedition'
 import { magic, transact } from './items'
 function mage(p: RoomPlayer): Mage {
   return {
@@ -13,7 +13,6 @@ function mage(p: RoomPlayer): Mage {
     gold: 50,
     bag: [],
     wear: {},
-    fees: 50,
     cd: {},
     hand: '',
   }
@@ -23,15 +22,14 @@ function join({ state: s }: RoomContext, p: RoomPlayer) {
   if (!s.host) s.host = p.id
   const old = s.party[p.id]
   if (old) {
+    const room = s.rooms[s.current]
+    if (room?.lock && old.x < room.x - room.w / 2 + old.r) enter(s, old, Object.keys(s.party).indexOf(p.id))
     old.online = true
     old.name = p.name
     return
   }
   const m = mage(p)
-  if (s.rooms[0]) {
-    Object.assign(m, point(s.rooms[0]))
-    m.x += 54 * (Object.keys(s.party).length % 4)
-  }
+  if (s.rooms.length) enter(s, m, Object.keys(s.party).length)
   s.party[p.id] = m
 }
 function loop(c: RoomContext) {
@@ -40,7 +38,6 @@ function loop(c: RoomContext) {
     advance(
       c.state,
       c.now(),
-      () => c.random(),
       (_, n, hit) => {
         if (n || hit.blocked) c.broadcast('hit', hit)
       },
@@ -62,6 +59,7 @@ export default defineRoom({
   initialState: () => ({
     host: '',
     mode: 'wait',
+    current: 0,
     seed: 0,
     clock: 0,
     serial: 0,
@@ -75,9 +73,7 @@ export default defineRoom({
     drops: [],
     book: ['雷生雷'],
   }),
-  onCreate(c) {
-    c.state.seed = Math.floor(c.random() * 2147483647)
-  },
+
   onRestore(c) {
     if (c.state.mode === 'play') loop(c)
   },
@@ -93,17 +89,35 @@ export default defineRoom({
     if (s.host === p.id) s.host = Object.values(s.party).find((x) => x.online)?.id ?? ''
   },
   actions: {
-    start(c, { player }) {
+    leaveTraining(c, { player }) {
+      const s = c.state
+      if (!s.training || s.mode !== 'play' || s.host !== player.id || !s.party[player.id]?.online) return
+      c.clearTimer('pulse')
+      delete s.training
+      delete s.weather
+      s.mode = 'wait'
+      s.rooms = []
+      s.units = []
+      s.fx = []
+      s.stock = []
+      s.drops = []
+      s.book = ['雷生雷']
+    },
+    start(c, { player, payload }) {
+      if (payload != null && payload !== 'training') return
       const s = c.state
       if (s.host !== player.id || s.mode === 'play' || !s.party[player.id]?.online) return
       for (const p of Object.values(s.party))
         s.party[p.id] = { ...mage({ ...p, role: 'player' }), online: p.online }
       s.mode = 'play'
+      s.seed = Math.floor(c.random() * 2147483647)
       s.level = 0
       s.clock = c.now()
       s.book = ['雷生雷']
       delete s.weather
-      stage(s)
+      delete s.triggers
+      if (payload === 'training') prepareTraining(s)
+      else stage(s)
       loop(c)
     },
     halt(c, { player }) {
@@ -113,8 +127,7 @@ export default defineRoom({
     walk(c, { player, payload: v }) {
       const p = actor(c, player)
       if (!p || !valid(v)) return
-      if ((p.job && channel(p.job.a)) || c.state.fx.some((f) => f.owner === p.id && channel(f.a)))
-        return
+      if ((p.job && channel(p.job.a)) || c.state.fx.some((f) => f.owner === p.id && channel(f.a))) return
       p.goal = point(v)
       p.angle = dir(p, v)
     },
@@ -131,6 +144,8 @@ export default defineRoom({
       p.hand = ''
       if (p.job || p.until > c.now()) return
       const { a, scroll } = magic(p, code, c.now())
+      if ((!a.hit.生 && Object.keys(a.hit).length) || ['均衡', '减半', '湮灭'].includes(a.form))
+        delete p.flags.庇
       if (scroll) p.cd[code] = c.now() + 20000
       delete p.goal
       p.angle = dir(p, v)
@@ -152,7 +167,7 @@ export default defineRoom({
     item(c, { player, payload: v }) {
       const p = actor(c, player),
         a = v as Actions['item']
-      if (p && Number.isInteger(a?.id) && typeof a.op === 'string') transact(c.state, p, a, () => c.random())
+      if (p && Number.isInteger(a?.id) && typeof a.op === 'string') transact(c.state, p, a)
     },
   },
 })

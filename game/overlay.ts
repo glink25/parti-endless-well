@@ -1,6 +1,6 @@
+import { vendorRoom, vendor } from './shared'
 import type { RoomState, Mage, Pt, Hit } from './shared'
 import type { Vault } from './world'
-import type { Deck } from './terrain'
 export const floats: (Hit & { n: number; end: number })[] = []
 export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Mage, w: number, h: number) {
   const t = performance.now()
@@ -15,10 +15,7 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
     c.fillStyle = color
     c.fillText(text, q.x, q.y)
   }
-  for (const r of s.rooms)
-    if (!['遗迹', '起点'].includes(r.label) && !r.active) {
-      label(v.project(r, 130), r.label === '首领' && r.done ? '集合传送' : r.label, '#ffdc91', 14)
-    }
+  if (s.current === vendorRoom(s) && s.rooms[s.current]!.done) label(v.project(vendor(s), 130), '商人')
   for (const u of [...Object.values(s.party), ...s.units]) {
     if (('online' in u && !u.online) || !v.visible(u)) continue
     const hero = s.party[u.id],
@@ -35,7 +32,15 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
     }
     label(
       { x: head.x, y: y - 5 },
-      !u.hp ? '等待复活' : hero ? (u === p ? '' : hero.name) : u.r >= 31 ? u.kind : '',
+      !u.hp
+        ? '等待复活'
+        : hero
+          ? u === p
+            ? ''
+            : hero.name
+          : u.expires
+            ? ''
+            : (u.elite ? '精英 ' : '') + (u.underground ? '潜地' : u.kind),
     )
     label(
       { x: foot.x, y: foot.y + 29 },
@@ -84,63 +89,181 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
       }
     }
 }
-export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, w: number, bridges: Deck[]) {
-  const scale = Math.min(0.023, w * 0.000035, c.canvas.clientHeight * 0.000044)
-  const x = w - 16 - 7800 * scale,
-    y = 62
-  c.save()
-  c.translate(x, y)
-  c.beginPath()
-  c.roundRect(-6, -6, 7800 * scale + 12, 5100 * scale + 12, 9)
-  c.fillStyle = '#071823c7'
-  c.fill()
-  c.strokeStyle = '#c9b67d70'
-  c.lineWidth = 1
-  c.stroke()
-  for (const b of bridges) {
-    const linked = s.rooms.filter(
-      (r) => Math.abs(b.x - r.x) <= (b.w + r.w) / 2 + 0.1 && Math.abs(b.y - r.y) <= (b.h + r.h) / 2 + 0.1,
-    )
-    if (!linked.some((r) => r.seen)) continue
-    c.fillStyle = linked.every((r) => r.seen) ? '#8ab5ae' : '#ffd285'
-    c.fillRect(
-      (b.x - b.w / 2) * scale,
-      (b.y - b.h / 2) * scale,
-      Math.max(2, b.w * scale),
-      Math.max(2, b.h * scale),
+
+// Compress distant halls but keep every bridge continuous in map space.
+export function routeLayout(s: RoomState, w: number, h: number) {
+  const gap = Math.min(14, w * 0.041),
+    margin = 7
+  const weights = s.rooms.map((r, i) =>
+    i === s.current ? 4 : i === s.current - 1 && !s.rooms[s.current]!.lock ? 2 : 1,
+  )
+  const unit = (w - margin * 2 - gap * s.paths.length) / weights.reduce((sum, n) => sum + n, 0)
+  let left = margin
+  const halls = s.rooms.map((r, i) => {
+    const width = weights[i]! * unit
+    const height = Math.min(h - 10, width * Math.min(1, r.h / r.w) + 5)
+    const box = { x: left + width / 2, y: h / 2, w: width, h: height }
+    left += width + gap
+    return box
+  })
+  function project(p: Pt) {
+    for (const [i, r] of s.rooms.entries()) {
+      const q = halls[i]!,
+        dx = p.x - r.x,
+        dy = p.y - r.y
+      if (dx <= r.w / 2 || i === halls.length - 1)
+        return { x: q.x + (dx * q.w) / r.w, y: q.y + (dy * q.h) / r.h }
+      const next = s.rooms[i + 1]!,
+        run = next.x - next.w / 2 - r.x - r.w / 2
+      if (dx < r.w / 2 + run)
+        return { x: q.x + q.w / 2 + ((dx - r.w / 2) * gap) / run, y: h / 2 + (dy * 6) / s.paths[i]!.h }
+    }
+    return { x: margin, y: h / 2 }
+  }
+  return { halls, project }
+}
+
+export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: number) {
+  const canvas = c.canvas,
+    w = canvas.clientWidth,
+    h = canvas.clientHeight
+  if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
+    canvas.width = Math.round(w * d)
+    canvas.height = Math.round(h * d)
+  }
+  c.setTransform(d, 0, 0, d, 0, 0)
+  c.clearRect(0, 0, w, h)
+  const { halls, project } = routeLayout(s, w, h)
+  const gold = '#f6cc84',
+    mint = '#65e6ca',
+    ink = '#081625'
+  function path(points: number[][], fill: string, edge = ink) {
+    c.beginPath()
+    points.forEach(([x, y], i) => (i ? c.lineTo(x!, y!) : c.moveTo(x!, y!)))
+    c.closePath()
+    c.fillStyle = fill
+    c.fill()
+    c.strokeStyle = edge
+    c.lineWidth = 1
+    c.stroke()
+  }
+  function gem({ x, y }: Pt, r: number, color: string) {
+    path(
+      [
+        [x, y - r],
+        [x + r, y],
+        [x, y + r],
+        [x - r, y],
+      ],
+      color,
     )
   }
-  s.rooms.forEach((r, i) => {
-    if (!r.seen) return
-    const x = r.x * scale,
-      y = r.y * scale
-    c.fillStyle = i === p.room ? '#268b82' : r.done ? '#416871' : '#514863'
-    c.fillRect(x - (r.w * scale) / 2, y - (r.h * scale) / 2, r.w * scale, r.h * scale)
-    c.fillStyle = '#ffe28e'
-    c.font = 'bold 10px system-ui'
-    c.textAlign = 'center'
-    c.fillText(
-      r.label === '首领'
-        ? r.done
-          ? '门'
-          : '王'
-        : r.label === '商人'
-          ? '商'
-          : r.label === '合成台'
-            ? '铸'
-            : !r.done && r.label !== '遗迹' && i
-              ? '◆'
-              : '',
-      x,
-      y + 3,
-    )
-  })
-  for (const m of Object.values(s.party))
-    if (m.online) {
-      c.fillStyle = m === p ? 'white' : m.hp ? '#56fcca' : '#f44'
-      c.beginPath()
-      c.arc(m.x * scale, m.y * scale, 2.6, 0, Math.PI * 2)
-      c.fill()
+  c.beginPath()
+  c.roundRect(1, 1, w - 2, h - 2, 6)
+  const backdrop = c.createLinearGradient(0, 0, 0, h)
+  backdrop.addColorStop(0, '#142b3e55')
+  backdrop.addColorStop(1, '#07121e69')
+  c.fillStyle = backdrop
+  c.fill()
+  c.strokeStyle = '#c99d5d4d'
+  c.lineWidth = 1
+  c.stroke()
+  for (const [i, b] of halls.entries()) {
+    const r = s.rooms[i]!,
+      active = i === s.current
+    const l = b.x - b.w / 2,
+      t = b.y - b.h / 2,
+      right = l + b.w,
+      bottom = t + b.h,
+      cut = Math.min(4, b.w * 0.18)
+    if (i) {
+      const prev = halls[i - 1]!,
+        start = prev.x + prev.w / 2
+      c.fillStyle = s.rooms[i - 1]!.done ? '#5aab9fb0' : '#42536599'
+      c.fillRect(start, b.y - 2, l - start, 4)
     }
-  c.restore()
+    path(
+      [
+        [l + cut, t],
+        [right - cut, t],
+        [right, t + cut],
+        [right, bottom - cut],
+        [right - cut, bottom],
+        [l + cut, bottom],
+        [l, bottom - cut],
+        [l, t + cut],
+      ],
+      active ? '#21535585' : r.done ? '#183c426b' : '#24314366',
+      active ? gold : r.done ? '#539f96' : '#586879',
+    )
+    if (active && ['高台', '岩柱', '符墙'].includes(r.feature.kind)) {
+      const q = project(r.feature)
+      c.fillStyle = '#101d29'
+      c.fillRect(q.x - 2, q.y - 3, 4, 6)
+    }
+    if (i === vendorRoom(s) && (!active || r.done)) {
+      const { x, y } = active ? project(vendor(s)) : b
+      path(
+        [
+          [x - 4, y - 1],
+          [x, y - 5],
+          [x + 4, y - 1],
+          [x + 3, y + 3],
+          [x - 3, y + 3],
+        ],
+        gold,
+      )
+    }
+    if (r.label === '首领' && !active) {
+      const { x, y } = b
+      path(
+        [
+          [x - 5, y - 3],
+          [x - 2, y],
+          [x, y - 5],
+          [x + 2, y],
+          [x + 5, y - 3],
+          [x + 4, y + 3],
+          [x - 4, y + 3],
+        ],
+        '#ff8c72',
+      )
+    }
+  }
+  for (const u of s.units)
+    if (u.hp && !u.expires && !u.underground)
+      gem(project(u), u.elite || u.kind === '首领' ? 4 : 2.4, '#ff8067')
+  for (const drop of s.drops) gem(project(drop), 3, '#e0acff')
+  for (const m of Object.values(s.party)) {
+    if (!m.online) continue
+    const { x, y } = project(m)
+    if (!m.hp) {
+      c.fillStyle = '#ff6373'
+      c.fillRect(x - 5, y - 1.5, 10, 3)
+      c.fillRect(x - 1.5, y - 5, 3, 10)
+    } else if (m !== p) {
+      c.beginPath()
+      c.arc(x, y, 3.4, 0, Math.PI * 2)
+      c.fillStyle = mint
+      c.fill()
+      c.strokeStyle = ink
+      c.stroke()
+    }
+  }
+  if (p.hp) {
+    const q = project(p)
+    c.save()
+    c.translate(q.x, q.y)
+    c.rotate(p.angle)
+    path(
+      [
+        [6, 0],
+        [-4, -4],
+        [-2, 0],
+        [-4, 4],
+      ],
+      '#fffcdd',
+    )
+    c.restore()
+  }
 }

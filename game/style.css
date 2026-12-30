@@ -141,9 +141,18 @@ footer {
 #start:hover {
   filter: brightness(1.12);
 }
-footer p {
-  margin-top: 22px;
+#lobby.defeat {
+  background: linear-gradient(#130c1dce, transparent 45% 60%, #0c0718d9),
+    radial-gradient(ellipse, transparent 28%, #200a18a6);
+  animation: fall 900ms ease-out;
 }
+.defeat header { top: 14%; }
+.defeat header span, .defeat .sigil, .defeat #settings { display: none; }
+.defeat h1 { color: #ffdfbb; text-shadow: 0 2px #71302b, 0 5px 18px #180811; }
+.defeat #crew { color: #f6c39b; }
+.defeat footer { bottom: max(10%, env(safe-area-inset-bottom)); }
+@keyframes fall { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #lobby.defeat { animation: none; } }
 #hud {
   pointer-events: none;
 }
@@ -151,8 +160,7 @@ footer p {
 nav,
 #notice,
 #belt,
-#combo,
-#guide {
+#combo {
   position: absolute;
 }
 #vitals,
@@ -218,16 +226,14 @@ nav button {
 }
 #notice,
 #belt,
-#combo,
-#guide {
+#combo {
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
   white-space: nowrap;
 }
 #notice,
-#combo,
-#guide {
+#combo {
   color: #ffe4ab;
   background: linear-gradient(90deg, transparent, #091628e8 11% 89%, transparent);
   padding: 7px 30px;
@@ -243,8 +249,7 @@ nav button {
 #belt {
   bottom: calc(18px + env(safe-area-inset-bottom));
 }
-#combo,
-#guide {
+#combo {
   bottom: calc(100% + 8px);
   font-size: 13px;
 }
@@ -254,10 +259,7 @@ nav button {
   box-shadow: none;
   color: #9affdf;
 }
-#combo:not(:empty) + #guide {
-  bottom: calc(100% + 41px);
-}
-#guide:empty,
+#notice:empty,
 #combo:empty,
 sup:empty {
   display: none;
@@ -387,7 +389,6 @@ article button {
   nav button {
     padding: 6px 8px;
   }
-  #guide,
   #combo {
     font-size: 12px;
   }
@@ -396,8 +397,7 @@ article button {
   header {
     top: max(3%, env(safe-area-inset-top));
   }
-  .sigil,
-  footer p {
+  .sigil {
     display: none;
   }
   h1 {
@@ -427,13 +427,9 @@ article button {
   #belt {
     bottom: calc(12px + env(safe-area-inset-bottom));
   }
-  #combo,
-  #guide {
+  #combo {
     padding-block: 3px;
     bottom: 101%;
-  }
-  #combo:not(:empty) + #guide {
-    bottom: calc(100% + 26px);
   }
 }
 .icon {
@@ -538,8 +534,8 @@ em {
   }
 }
 
-#settings {
-  margin-left: 14px;
+#train, #settings {
+  margin-left: 10px;
   min-height: 46px;
   font-size: 15px;
 }
@@ -682,7 +678,7 @@ article.wide {
   font-size: 13px;
 }
 .actions button { min-height: 42px; }
-.actions button:first-of-type:not([data-op="丢弃"]), [data-op="合成"] {
+.actions button:first-of-type:not([data-op="丢弃"]) {
   background: linear-gradient(#ffe6ad, #d6994a);
   color: #2b2130;
 }
@@ -802,4 +798,42 @@ article.wide {
   .trade .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rune .seal { display: none; }
   .rune .sequence, .rune dl { margin: 6px auto; }
+}
+
+#hud {
+  --hud-right: max(12px, env(safe-area-inset-right));
+  --hud-top: calc(60px + env(safe-area-inset-top));
+}
+#audioSettings {
+  position: absolute;
+  top: var(--hud-top);
+  right: var(--hud-right);
+  pointer-events: auto;
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+  border-radius: 50%;
+  background: radial-gradient(#214657, #0a1828);
+  color: #ffda93;
+}
+#audioSettings svg { display: block; width: 100%; height: 100%; }
+#route {
+  position: absolute;
+  inset: var(--hud-top) calc(var(--hud-right) + 50px) auto auto;
+  width: min(232px, 35vw, calc(100vw - 258px - var(--hud-right) - env(safe-area-inset-left)));
+  height: clamp(38px, 6vw, 54px);
+  pointer-events: none;
+}
+@media (max-width: 440px) {
+  #route {
+    top: calc(var(--hud-top) + 64px);
+    right: var(--hud-right);
+    width: min(48vw, 164px);
+  }
+  #notice { top: calc(var(--hud-top) + 120px); }
+}
+
+@media (max-width: 440px) {
+  #start { padding: 12px 16px; font-size: 16px; }
+  #train, #settings { margin-left: 6px; padding-inline: 9px; }
 }

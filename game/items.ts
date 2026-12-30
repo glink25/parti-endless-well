@@ -1,79 +1,102 @@
-import { dist, facility, point, type Item, type Mage, type RoomState, type Actions } from './shared'
+import { dist, shopping, point, type Item, type Mage, type RoomState, type Actions } from './shared'
 import { base, scrolls, type Values } from './magic'
-export function gear(s: RoomState, rand: () => number): Item {
-  const i = Math.floor(7 * rand()),
-    q = rand(),
-    tier = q < 0.45 ? 0 : q < 0.82 ? 1 : 2,
-    mods: Values = {}
-  const slot = i < 3 ? '杖' : i < 5 ? '袍' : '戒'
-  const pick = (a: string[] | string) => a[Math.floor(rand() * a.length)]!
-  for (let j = 0; j < tier; j++) {
-    const v = 0.08 + rand() * 0.1,
-      k = rand()
-    const key =
-      slot === '杖'
-        ? pick('岩火冰生雷水') + '增强'
-        : slot === '袍'
-          ? k < 0.35
-            ? '移速'
-            : k < 0.7
-              ? '减伤'
-              : pick('物岩火冰生雷水盾纯') + '抗性'
-          : k < 0.2
-            ? '吟唱缩短'
-            : k < 0.4
-              ? '后摇缩短'
-              : k < 0.55
-                ? '喷射距离'
-                : k < 0.7
-                  ? '喷射角度'
-                  : k < 0.78
-                    ? '反射'
-                    : pick(['喷射', '射线', '飞弹', '冲击', '召唤']) + '范围'
-    mods[key] ??=
-      key === '反射'
-        ? 1
-        : v * (key === '减伤' ? 0.7 : ['移速', '吟唱缩短', '后摇缩短'].includes(key) ? 0.75 : 1)
+type Affix = [string, number, number, number]
+const pools: Affix[][] = [
+  [
+    ['多重飞弹', 1, 2, 6],
+    ['棱镜', 1, 1, 3],
+    ['龙息', 25, 55, 120],
+    ['扩域', 20, 40, 100],
+  ],
+  [
+    ['余烬', 25, 45, 100],
+    ['导电', 1, 2, 5],
+    ['碎冰', 20, 40, 100],
+  ],
+  [
+    ['疾咏', 12, 22, 55],
+    ['轻灵', 10, 20, 50],
+  ],
+  [
+    ['强韧', 20, 40, 100],
+    ['守护', 20, 45, 100],
+    ['迅捷', 8, 16, 45],
+  ],
+]
+export function mods(p: Mage) {
+  const out: Values = {}
+  for (const item of Object.values(p.wear))
+    for (const [key, v] of Object.entries(item.mods)) out[key] = (out[key] ?? 0) + v
+  for (const pool of pools)
+    for (const [key, , , cap] of pool) if (out[key]) out[key] = Math.min(cap, out[key]!)
+  return out
+}
+export function gear(
+  s: RoomState,
+  rand: () => number,
+  source = '普通',
+  staff = false,
+  used: string[] = [],
+  affordable = false,
+): Item {
+  const q = rand() * (affordable ? 0.95 : 1)
+  const tier =
+    source === '首领'
+      ? q < 0.25
+        ? 3
+        : 2
+      : Math.max(source === '精英' ? 1 : 0, q < 0.4 ? 0 : q < 0.75 ? 1 : q < 0.95 ? 2 : 3)
+  const slot = staff ? '杖' : ['杖', '袍', '戒'][Math.floor(rand() * 3)]!
+  const values: Values = {}
+  for (let i = 0; i <= tier; i++) {
+    const n = rand(),
+      pool = pools[n < 0.35 ? 0 : n < 0.65 ? 1 : n < 0.85 ? 2 : 3]!
+    const valid = ([k]: Affix) => !(k in values) && (i > 0 || !used.includes(k))
+    let list = pool.filter(valid)
+    if (!list.length) list = pools.flat().filter(valid)
+    const [k, min, max] = list[Math.floor(rand() * list.length)]!
+    if (!i) used.push(k)
+    values[k] = min + Math.floor(rand() * (max - min + 1))
   }
   return {
     id: ++s.serial,
-    name: ['焦黑橡木', '雷纹白蜡', '活根', '踏霜', '守誓', '扩域', '疾咏'][i]! + '法' + slot,
+    name: Object.keys(values)[0] + '法' + slot,
     slot,
     tier,
-    value: [40, 70, 110][tier]!,
-    mods,
+    value: [40, 70, 100, 150][tier]!,
+    mods: values,
   }
+}
+export function stock(s: RoomState, n: number, rand: () => number) {
+  s.stock = Array.from({ length: n + 3 }, (_, i) => gear(s, rand, '普通', false, [], i < n))
+  const values: Values = { 雷生盾火: 180, 岩盾冰生: 160, 岩冰生: 220, 盾岩岩盾: 200 }
+  for (const [code, a] of Object.entries(scrolls))
+    s.stock.push({ id: ++s.serial, slot: '卷', name: a.name, code, tier: 2, value: values[code]!, mods: {} })
 }
 export function magic(p: Mage, code: string, now: number) {
   const scroll = scrolls[code] && p.bag.some((i) => i.code === code) && !(p.cd[code]! > now)
-  const a = { ...(scroll ? scrolls[code]! : base(code)) }
-  const m = p.wear.戒?.mods ?? {},
-    boost = 1 + (m[(['墙', '场'].includes(a.form) ? '召唤' : a.form) + '范围'] ?? 0)
-  a.cast = Math.max(60, a.cast * (1 - (m.吟唱缩短 ?? 0)))
-  a.rest = Math.max(80, a.rest * (1 - (m.后摇缩短 ?? 0)))
-  a.range *= boost
-  if (a.form === '喷射') {
-    a.range *= 1 + (m.喷射距离 ?? 0)
-    a.r = Math.min(100, a.r * (1 + (m.喷射角度 ?? 0)))
-  }
-  if (['飞弹', '冲击', '场'].includes(a.form)) a.r *= boost
-  a.bounce = m.反射 ?? 0
-  a.hit = { ...a.hit }
-  for (const k in a.hit) a.hit[k] = a.hit[k]! * (1 + (p.wear.杖?.mods[k + '增强'] ?? 0))
+  const m = mods(p)
+  const a = { ...(scroll ? scrolls[code]! : base(code)), mods: scroll ? {} : m }
+  a.cast = Math.max(60, a.cast * (1 - (m.疾咏 ?? 0) / 100))
+  a.rest = Math.max(80, a.rest * (1 - (m.轻灵 ?? 0) / 100))
+  if (a.form === '喷射') a.range *= 1 + (m.龙息 ?? 0) / 100
+  if (!scroll && ['场', '冲击'].includes(a.form)) a.r *= 1 + (m.扩域 ?? 0) / 100
+  if (a.form === '盾') a.r *= 1 + (m.守护 ?? 0) / 100
   return { a, scroll }
 }
-export const price = (s: RoomState, i: Item) =>
-  i.slot === '珠' ? 80 : Math.round(i.value * (1 + 0.12 * s.level))
-export function transact(s: RoomState, p: Mage, { op, id, ids }: Actions['item'], rand: () => number) {
+export const price = (_s: RoomState, i: Item) => i.value
+export function transact(s: RoomState, p: Mage, { op, id }: Actions['item']) {
   const bag = p.bag,
     full = bag.length >= 9,
-    shop = dist(p, facility(s, '商人')) <= 146
+    shop = shopping(s, p)
   const drop = (item: Item) => s.drops.push({ ...point(p), item, owner: p.id, unlock: s.clock + 1800 })
   const take = (item: Item) => (full ? drop(item) : bag.push(item))
   if (op === '购买' && shop && !full) {
     const i = s.stock.findIndex((x) => x.id === id),
       item = s.stock[i]
-    if (item && p.gold >= price(s, item)) {
+    if (item && s.training) {
+      bag.push({ ...item, id: ++s.serial })
+    } else if (item && p.gold >= price(s, item)) {
       p.gold -= price(s, item)
       bag.push(...s.stock.splice(i, 1))
     }
@@ -99,52 +122,16 @@ export function transact(s: RoomState, p: Mage, { op, id, ids }: Actions['item']
       bag.splice(i, 1, ...(old ? [old] : []))
       p.wear[item.slot] = item
     }
-    if (op === '出售' && shop && item.slot !== '珠') {
-      p.gold += Math.floor(item.value / 2)
+    if (op === '出售' && shop) {
+      if (!s.training) p.gold += Math.floor(item.value * 0.35)
       bag.splice(i, 1)
     }
     if (op === '丢弃') drop(bag.splice(i, 1)[0]!)
   }
-  if (
-    op !== '合成' ||
-    dist(p, facility(s, '合成台')) > 154 ||
-    !Array.isArray(ids) ||
-    ids.length !== 3 ||
-    new Set(ids).size !== 3 ||
-    p.gold < p.fees
-  )
-    return
-  const materials = ids.map((n) => bag.find((x) => x.id === n)).filter((x): x is Item => !!x)
-  const parts = materials.filter((x) => '杖袍戒'.includes(x.slot)),
-    first = parts[0]
-  if (
-    materials.length !== 3 ||
-    parts.length < 2 ||
-    !first ||
-    materials.some((x) => x.slot !== '珠' && x.slot !== first.slot)
-  )
-    return
-  const pool: Values = {},
-    mods: Values = {}
-  for (const x of parts) for (const [k, v] of Object.entries(x.mods)) pool[k] = Math.max(v, pool[k] ?? 0)
-  const names = Object.keys(pool)
-  for (const k of names)
-    if ((parts.length === 2 || rand() < 0.7) && Object.keys(mods).length < 3) mods[k] = pool[k]!
-  if (names.length && !Object.keys(mods).length) {
-    const k = names[Math.floor(rand() * names.length)]!
-    mods[k] = pool[k]!
+
+  const max = 100 + (mods(p).强韧 ?? 0)
+  if (p.max !== max) {
+    p.hp = (p.hp * max) / p.max
+    p.max = max
   }
-  p.gold -= p.fees
-  p.fees += 50
-  p.bag = bag.filter((x) => !ids.includes(x.id))
-  const made = {
-    ...first,
-    id: ++s.serial,
-    name: '熔铸' + first.name,
-    tier: parts.some((x) => x.tier === 2) ? 2 : 1,
-    value: parts.reduce((v, x) => v + x.value, 0),
-    mods,
-  }
-  if (full) drop(made)
-  else p.bag.push(made)
 }

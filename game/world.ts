@@ -4,13 +4,13 @@ import { Pipeline } from './pipeline'
 import { duration, gather, ritualColor } from './rituals'
 import { scatter, mote, clamp } from './elements'
 import * as T from 'three'
-import { along, inside, dir, dist, puzzle, rune, type Body, type Pt, type RoomState } from './shared'
+import { along, inside, dir, dist, vendorRoom, vendor, type Body, type Pt, type RoomState } from './shared'
 import { Studio, ink, ivory, gold, light, tau } from './atelier'
 import { actor, merchant, ranks } from './actors'
 import { bridge, gateway, regions, terrace } from './ruins'
 import { height, intersectDecks, terrain, type Deck } from './terrain'
 import { release, parchment, circle, colors, spell, trace } from './spells'
-import { move } from './map'
+import { move, landing } from './map'
 import type { Pulse, Hit } from './shared'
 import { scrolls, specials } from './magic'
 import type { Art } from './magic'
@@ -97,7 +97,7 @@ export class Vault {
     shake: number,
     aim?: { target: Pt; a: Art },
   ) {
-    const lobby = s?.mode !== 'play',
+    const lobby = !s || s.mode === 'wait' || s.mode === 'win',
       t = performance.now() / 1000
     const key = lobby ? 'title' : s.seed + '-' + s.level
     const pal = regions[lobby ? 0 : s.level]!,
@@ -121,6 +121,17 @@ export class Vault {
       this.hits = []
       this.pulses = []
       this.land = terrain(lobby ? { rooms: [], paths: [] } : s)
+      for (const hall of this.land.halls)
+        if (hall.feature.kind === '高台')
+          this.land.decks.unshift({
+            x: hall.feature.x,
+            y: hall.feature.y,
+            w: 155,
+            h: 155,
+            base: hall.base + 85,
+            dx: 0,
+            dz: 0,
+          })
       scene.background = new T.Color(pal.sky)
       scene.fog = new T.Fog(pal.sky, 0, 3000)
     }
@@ -155,7 +166,7 @@ export class Vault {
     const d = Math.min(devicePixelRatio, 1.75, Math.sqrt(3200000 / (w * h)))
     if (gl.domElement.width !== Math.round(w * d) || gl.domElement.height !== Math.round(h * d))
       gl.setSize(Math.round(w * d), Math.round(h * d), false)
-    for (const b of lobby ? [stage] : this.land.decks) {
+    for (const b of lobby ? [stage] : [...this.land.halls, ...this.land.bridges]) {
       let chunk = this.chunks.get(b)
       const show = lobby || this.visible(b, Math.max(b.w, b.h) / 2 + 170)
       if (!chunk && show) {
@@ -206,7 +217,7 @@ export class Vault {
       }
     } else {
       for (const r of s.rooms) {
-        if (!this.visible(r, Math.max(r.w, r.h) / 2)) continue
+        if (r !== s.rooms[s.current] && !this.visible(r, Math.max(r.w, r.h) / 2)) continue
         const f = r.feature,
           p = a.local(f.x, g(f), f.y)
         const seal = (q: Pt, radius: number, color: string, on = true) => {
@@ -245,97 +256,55 @@ export class Vault {
             p('cap', pal.rim, u, h, v, radius * 0.88, 8, radius * 0.88, i)
             p('gem', i % 3 ? pal.leaf : c, u, h + 11, v, 8, 20, 8, i, 0.29)
           }
-        } else if (f.kind === '落石' && f.at && s.clock < f.at + 1000) {
-          const h = Math.max(0, (f.at - s.clock) / 1200)
-          seal(f, f.r, '#ff5035')
-          for (let i = 0; i < 8; i++)
-            p(
-              'rock',
-              '#723f38',
-              Math.sin(i * 3) * f.r * 0.62,
-              12 + 430 * h * h,
-              Math.cos(i * 3) * f.r * 0.62,
-              19,
+        } else if (f.kind === '起点') seal(f, f.r, c)
+        else if (f.kind === '高台') {
+          const base = a.local(f.x, g(r), f.y)
+          base('drum', pal.rock, 0, 42, 0, 88, 84, 88)
+          base('drum', gold, 0, 82, 0, 91, 6, 91)
+          for (let j = 0; j < 8; j++)
+            base(
+              'block',
+              pal.rim,
+              Math.sin((j * tau) / 8) * 80,
+              95,
+              Math.cos((j * tau) / 8) * 80,
               24,
-              17,
-              i,
+              22,
+              20,
+              (j * tau) / 8,
             )
-        } else if (f.kind === '符文' || f.kind === '起点') seal(f, f.r, f.kind === '起点' ? c : '#bd82ff')
-        if (r.label === '解谜' && !r.done && r.step < 3) seal(puzzle(r), 48, '#ffe871')
-        if (r.label === '首领') {
-          if (r.done) gateway(a, r.x, g(r), r.y, 67, c, t)
-          else
-            for (let i = 0; i < 4; i++)
-              seal(rune(r, i), 55, r.runes.includes(i) ? '#ffe659' : '#687489', r.runes.includes(i))
         }
-        if (r.label === '商人') {
-          merchant(a, r.x, g(r), r.y, t, !!me && dist(r, me) <= 146)
+        if (s.current === vendorRoom(s) && r === s.rooms[s.current] && r.done) {
+          const shop = vendor(s)
+          merchant(a, shop.x, g(shop), shop.y, t, !!me && dist(shop, me) <= 146)
         }
-        if (r.label === '合成台' || r.label === '祭坛' || r.label === '精英') {
-          const color = r.label === '精英' ? '#ff7753' : gold
-          seal(r, 67, color)
-          if (!r.active && (!r.done || r.label === '合成台')) {
-            const v = a.local(r.x, g(r), r.y, t * 0.45)
-            v('cap', ink, 0, 0, 0, 33, 23, 33)
-            v('drum', gold, 0, 24, 0, 31, 5, 31)
-            v('gem', color, 0, 52 + Math.sin(t * 3) * 5, 0, 15, 24, 15, 15, 0, 0, 'fire')
-          }
-        }
-        if (r.lock && r.active)
-          for (const b of this.land.bridges) {
-            const horizontal = b.w > b.h
-            for (const sign of [-1, 1]) {
-              const q = {
-                x: b.x + (horizontal ? (sign * b.w) / 2 : 0),
-                y: b.y + (horizontal ? 0 : (sign * b.h) / 2),
-              }
-              if (inside(q, r, -1))
-                a.put(
-                  'box',
-                  '#ff633b',
-                  q.x,
-                  g(q) + 27,
-                  q.y,
-                  horizontal ? 4 : b.w,
-                  54,
-                  horizontal ? b.h : 4,
-                  0,
-                  0,
-                  0,
-                  'pool',
-                )
-            }
-          }
       }
-      // Point toward the actual doorway, including offset exits in double rooms.
-      const home = me && s.rooms[me.room]
-      if (me && home && !(home.active && home.lock) && !aim) {
-        for (const b of this.land.bridges) {
-          const horizontal = b.w > b.h
-          for (const sign of [-1, 1]) {
-            const q = {
-              x: b.x + (horizontal ? (sign * b.w) / 2 : 0),
-              y: b.y + (horizontal ? 0 : (sign * b.h) / 2),
+      // The portcullis itself is the only signal that the path has opened.
+      for (const [i, b] of this.land.bridges.entries()) {
+        if (!this.visible(b, b.w / 2 + 120)) continue
+        const y = b.y
+        const far = b.x + b.w / 2
+        const near = b.x - b.w / 2
+        const since = s.rooms[i]!.openedAt
+        const lift = since === undefined ? 0 : clamp((visualClock - since) / 440)
+        const closed = s.rooms[i + 1]!.lock
+        const sink = closed ? 0 : lift
+        for (const x of [near, far]) {
+          const floor = g({ x, y })
+          for (const side of [-1, 1]) {
+            const post = a.local(x, floor, y + side * (b.h / 2 + 10))
+            post('block', pal.rock, 0, 44, 0, 38, 92, 32)
+            post('block', gold, 0, 84, 0, 40, 5, 35)
+            post('gem', c, 0, 105, 0, 9, 18, 9, t, 0, 0, 'fire')
+          }
+          const down = x === near ? (s.rooms[i]!.done ? 1 : 0) : sink
+          if (down < 1) {
+            const grille = a.local(x, floor - 108 * down, y)
+            for (let j = -5; j <= 5; j++) {
+              grille('block', pal.rock, 0, 38, j * 23, 12, 82, 10)
+              grille('spike', gold, 0, 80, j * 23, 7, 18, 7)
             }
-            if (!inside(q, home, -1) || dist(q, me) < 130) continue
-            const other = s.rooms.find(
-              (r) => r !== home && inside({ x: 2 * b.x - q.x, y: 2 * b.y - q.y }, r, -1),
-            )
-            if (!other) continue
-            const angle = dir(me, q)
-            const offset = Math.min(162, dist(me, q) - 30)
-            for (let j = 0; j < (other.seen ? 1 : 2); j++) {
-              const tip = along(me, angle, offset - j * 14 + 4 * Math.sin(t * 3))
-              for (const k of [-1, 1])
-                trace(
-                  a,
-                  g,
-                  tip,
-                  along(tip, angle + Math.PI + k * 0.71, 12),
-                  other.seen ? '#94afbd' : '#ffe59b',
-                  3,
-                )
-            }
+            for (const h of [20, 65]) grille('block', gold, 0, h, 0, 14, 6, b.h)
           }
         }
       }
@@ -376,6 +345,30 @@ export class Vault {
               )
           continue
         }
+        if (u.underground) {
+          for (let j = 0; j < 7; j++)
+            p(
+              'rock',
+              '#b89770',
+              Math.sin(j * 3) * 13,
+              4 + Math.sin(t * 12 + j) * 5,
+              Math.cos(j * 2) * 20,
+              9,
+              10,
+              9,
+              j,
+            )
+          continue
+        }
+        if (u.flags.举盾) {
+          const shield = a.local(u.x, g(u), u.y, Math.PI / 2 - u.angle)
+          shield('block', '#754329', 0, 40, 34, 58, 78, 9)
+          shield('block', gold, 0, 40, 40, 9, 78, 3)
+          shield('gem', '#ffb533', 0, 42, 44, 12, 17, 6, 0, 0, 0, 'fire')
+          circle(a, g, u, 44, '#ffcc63', u.angle - Math.PI / 2, Math.PI)
+        }
+        if (u.elite) circle(a, g, u, u.r + 7, '#ff9344')
+        if (u.flags.庇) circle(a, g, u, u.r + 10, '#88ffde')
         const pose = this.poses.get(u.id) ?? { x: u.x, y: u.y, stride: 0, cast: 0, angle: u.angle, hp: u.hp }
         const beam = s.fx.find((f) => f.owner === u.id && ['射线', '喷射'].includes(f.a.form))
         const k = u.job?.code.at(-1) ?? s.party[u.id]?.hand.at(-1) ?? Object.keys(beam?.a.hit ?? {})[0] ?? ''
@@ -425,6 +418,17 @@ export class Vault {
         a.coat = 'base'
         if (u === me) circle(a, g, u, u.r + 5, '#9bffe1')
         if (u.job) {
+          if (!s.party[u.id] && u.job.a.form === '冲击') circle(a, g, u.job.target, u.job.a.r, '#ff593c')
+          if (u.job.a.form === '突进')
+            for (const sign of [-1, 1])
+              trace(
+                a,
+                g,
+                along(u, u.angle + (sign * Math.PI) / 2, u.r),
+                along(u.job.target, u.angle + (sign * Math.PI) / 2, u.r),
+                '#ff593c',
+                4,
+              )
           if (!s.party[u.id] && u.job.a.form === '爪') {
             const half = (u.job.a.r * Math.PI) / 360
             circle(a, g, u, u.job.a.range, '#ff6b40', u.angle - half, 2 * half)
@@ -460,6 +464,17 @@ export class Vault {
         // Never show an impact before the simulation confirms its start.
         const clock =
           s.clock < f.born ? Math.min(f.born - 0.01, visualClock) : Math.min(f.born + f.a.life, visualClock)
+        if (f.secondary && f.lines.length === 2) {
+          const start = f.lines[0]!,
+            end = f.lines[1]!
+          let last = start
+          for (let j = 1; j <= 6; j++) {
+            const q = along(start, dir(start, end), (dist(start, end) * j) / 6)
+            if (j < 6) q.y += Math.sin(j * 19 + t * 32) * 11
+            trace(a, g, last, q, '#d8aaff', 4)
+            last = q
+          }
+        }
         spell(a, g, f, clock, t)
         if (f.a.name === '黑洞' || f.a.name === '陨石' || f.a.name === '遗迹烈焰') {
           const hole = f.a.name === '黑洞'
@@ -492,7 +507,8 @@ export class Vault {
             trace(a, g, along(me, angle, i), along(me, angle, Math.min(art.range, i + 12)), light, 2)
         } else {
           const q = { ...me, r: art.form === '闪现' ? 24 : 0 }
-          if (art.range) move(s, q, target, art.range, true, false)
+          if (art.form === '闪现') move(s, q, target, art.range, true)
+          else if (art.range) Object.assign(q, landing(s, me, target, art.range))
           circle(a, g, q, art.form === '盾' ? 32 : Math.max(24, art.r), light)
         }
       }

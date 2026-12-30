@@ -13,14 +13,14 @@
     <section id="lobby">
       <header>
         <div class="sigil" aria-hidden="true"><i></i></div>
-        ENDLESS WELL
+        <span>ENDLESS WELL</span>
         <h1>无尽之井</h1>
-        <div id="crew">正在连接远征队</div>
+        <div id="crew"></div>
       </header>
       <footer>
         <button id="start">开始远征</button>
+        <button id="train" hidden>训练场</button>
         <button id="settings">设置</button>
-        <p>组合元素施法　集齐两枚钥印　挑战守井人</p>
       </footer>
     </section>
     <section id="hud" hidden>
@@ -34,10 +34,16 @@
         </div>
       </div>
       <div id="notice"></div>
-      <nav><button id="bag"></button><button id="book"></button><button id="audioSettings">设置</button></nav>
+      <nav><button id="bag"></button><button id="book"></button></nav>
+      <canvas id="route" aria-label="远征地图"></canvas>
+      <button id="audioSettings" aria-label="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 2h4l.6 2.6 2.1.9 2.3-1.4 2.9 2.9-1.4 2.3.9 2.1 2.1.6v3l-2.5.6-.9 2.1 1 1.6-2.8 2.6-2.1-1.4-2 .8-.5 2.2h-3.4l-.5-2.2-2-.8-2.1 1.4-2.8-2.6 1-1.6L3 15.6.5 15v-3l2.1-.6.9-2.1L2.1 7 5 4.1l2.3 1.4 2.1-.9Z"/>
+          <circle cx="12" cy="12.7" r="3.6"/>
+        </svg>
+      </button>
       <div id="belt">
         <button id="combo" aria-label="撤回上一个元素"></button>
-        <div id="guide"></div>
         <div id="keys"></div>
       </div>
     </section>

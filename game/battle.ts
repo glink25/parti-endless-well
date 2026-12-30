@@ -14,7 +14,7 @@ import {
   type RoomState,
 } from './shared'
 import { barriers, channel, specials, type Values } from './magic'
-import { move, open, solid } from './map'
+import { move, open, solid, terrainBlock, landing } from './map'
 export function body(id: string, kind: string, pos: Pt, room: number, hp: number, r: number): Body {
   return {
     ...point(pos),
@@ -45,6 +45,7 @@ export function die(s: RoomState, p: Body) {
   p.vx = p.vy = 0
   const m = s.party[p.id]
   if (m) {
+    if (s.training) m.until = s.clock + 2000
     delete m.goal
     delete m.aim
     m.hand = ''
@@ -70,7 +71,18 @@ export function strike(s: RoomState, t: Body, f: Effect) {
     d = { ...a.hit },
     now = s.clock,
     prev = t.hp
-  if (t.kind === '首领' && s.rooms[t.room]!.runes.length) for (const k in d) d[k] = d[k]! * 0.2
+  if (t.flags.庇! > now || (t.underground && a.name !== '陨石')) return 0
+  if (t.underground) {
+    t.underground = false
+    t.transition = now + 2500
+  }
+  const hero = t.kind === '巫师'
+  const guard =
+    t.flags.举盾! > now && ['飞弹', '射线', '喷射'].includes(a.form) && Math.cos(t.angle - f.angle) < 0
+  if (guard && d.岩 && (t.guardHits = (t.guardHits ?? 0) + 1) >= 2) {
+    delete t.flags.举盾
+    t.transition = now + 2000
+  }
   let interrupt = !!d.雷 && !f.enemy
   if (t.flags.水! > now && d.雷) {
     d.雷 *= 1.25
@@ -81,7 +93,8 @@ export function strike(s: RoomState, t: Body, f: Effect) {
     clear(t, '水')
   } else if (t.flags.水! > now && d.冰) {
     clear(t, '水')
-    t.flags.冻 = now + 2000
+    if (t.kind === '首领') t.flags.冰 = now + 1000
+    else if (!(t.flags.冻! > now)) t.flags.冻 = now + 2000
   } else if (t.flags.火! > now && d.水) {
     clear(t, '火')
     t.flags.水 = now + 5000
@@ -92,7 +105,7 @@ export function strike(s: RoomState, t: Body, f: Effect) {
       clear(t, '冻')
     } else if (d.火) clear(t, '冻')
   }
-  const coat = s.party[t.id]?.wear.袍?.mods ?? {}
+
   for (const [k, v] of Object.entries(d)) {
     if (k === '生') {
       t.hp = Math.min(t.max, t.hp + v)
@@ -110,7 +123,7 @@ export function strike(s: RoomState, t: Body, f: Effect) {
                 ? 0.2
                 : 0
             : 0
-    let amount = v * Math.max(0.35, (1 - (coat.减伤 ?? 0)) * (1 - (coat[k + '抗性'] ?? 0))) * (1 - resist)
+    let amount = v * (hero && !f.enemy ? 0.4 : 1) * (guard ? 0.3 : 1) * (1 - resist)
     for (const layer of t.armor) {
       const absorbed = Math.min(layer.hp, amount * (layer.rates[k] ?? 0))
       layer.hp -= absorbed
@@ -143,6 +156,11 @@ export function activate(s: RoomState, p: Body, emit?: (v: Pulse) => void) {
   const { code, a, target } = p.job,
     m = s.party[p.id],
     now = s.clock
+  if (a.form === '突进') {
+    delete p.job
+    p.dash = target
+    return
+  }
   const from = point(p)
   const pulse = (at = from, targets: Body[] = []) =>
     emit?.({ ...point(at), from, code, form: a.form, r: a.r, targets: targets.map(point) })
@@ -155,25 +173,40 @@ export function activate(s: RoomState, p: Body, emit?: (v: Pulse) => void) {
   const loc = point(p),
     angle = dir(p, target)
   if (a.range && !channel(a) && a.form !== '飞弹' && m) {
-    const temp = { ...p, r: a.form === '闪现' ? 24 : 0 }
-    move(s, temp, target, a.range, true, false)
-    Object.assign(loc, point(temp))
+    Object.assign(loc, landing(s, p, target, a.range))
     if (a.form === '闪现') {
       move(s, p, target, a.range, true)
       pulse(p)
       return
     }
   } else if (!m && a.form === '冲击') Object.assign(loc, point(target))
-  const all: Body[] = [...living(s), ...s.units.filter((x) => x.hp > 0 && !x.expires)]
-  const near = all.filter((b) => dist(b, loc) <= a.r)
+  const all: Body[] = [...living(s), ...s.units.filter((x) => x.hp > 0 && !x.expires && !x.underground)]
+  const near = all.filter((b) => !b.underground && dist(b, loc) <= a.r)
   if (['自疗', '盾', '加速', '消除', '雨', '雪'].includes(a.form)) pulse(loc)
   if (['均衡', '减半'].includes(a.form)) pulse(loc, all)
   if (a.form === '复活')
     pulse(
       loc,
-      Object.values(s.party).filter((b) => !b.hp && dist(b, loc) <= a.r),
+      Object.values(s.party).filter((b) => b.online && !b.hp && dist(b, loc) <= a.r),
     )
   if (a.form === '湮灭') pulse(loc, near.length === 1 ? near : [])
+  function setLife(b: Body, value: number) {
+    if (
+      b.underground ||
+      b.flags.庇! > now ||
+      (b.kind === '高台术士' && (a.form !== '湮灭' || dist(b, loc) > 88))
+    )
+      return
+    const loss = b.hp - value
+    b.hp -=
+      loss <= 0
+        ? loss
+        : b.kind === '巫师'
+          ? loss * 0.4
+          : b.kind === '首领'
+            ? Math.min(loss, b.max * 0.15)
+            : loss
+  }
   switch (a.form) {
     case '自疗':
       p.hp = Math.min(p.hp + 20, p.max)
@@ -194,25 +227,25 @@ export function activate(s: RoomState, p: Body, emit?: (v: Pulse) => void) {
       return
     case '复活':
       for (const b of Object.values(s.party))
-        if (!b.hp && dist(b, loc) <= a.r) {
+        if (b.online && !b.hp && dist(b, loc) <= a.r) {
           b.hp = b.max / 4
-          b.flags = {}
+          b.flags = { 庇: now + 2000 }
           b.meter = {}
           b.vx = b.vy = 0
         }
       return
     case '消除':
       for (const b of near) {
-        b.flags = {}
+        b.flags = b.flags.庇 ? { 庇: b.flags.庇 } : {}
         b.meter = {}
       }
       return
     case '均衡':
     case '减半':
-      for (const b of all) b.hp = (a.form === '均衡' ? b.max : b.hp) / 2
+      for (const b of all) setLife(b, (a.form === '均衡' ? b.max : b.hp) / 2)
       return
     case '湮灭':
-      if (near.length === 1) near[0]!.hp *= 0.01
+      if (near.length === 1) setLife(near[0]!, near[0]!.hp * 0.01)
       return
     case '雨':
     case '雪':
@@ -237,19 +270,29 @@ export function activate(s: RoomState, p: Body, emit?: (v: Pulse) => void) {
     }
   }
   if (channel(a)) p.until = now + a.life + 350
-  s.fx.push({
-    ...(a.form === '飞弹' ? along(p, angle, 30) : loc),
-    code,
-    id: ++s.serial,
-    enemy: !m,
-    owner: p.id,
-    a,
-    angle,
-    born: now + a.delay,
-    travel: 0,
-    hits: {},
-    lines: [],
-  })
+  const root = s.serial + 1
+  const extra =
+    a.form === '飞弹' ? (a.mods?.多重飞弹 ?? 0) : a.form === '射线' && !a.hit.生 ? (a.mods?.棱镜 ?? 0) : 0
+  for (let i = 0; i <= extra; i++) {
+    const offset = i ? Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 0.17 : 0
+    const side = { ...a, hit: { ...a.hit } }
+    if (i) for (const key in side.hit) side.hit[key]! *= a.form === '飞弹' ? 0.55 : 0.5
+    s.fx.push({
+      ...(a.form === '飞弹' ? along(p, angle + offset, 18) : loc),
+      code,
+      id: ++s.serial,
+      enemy: !m,
+      owner: p.id,
+      a: side,
+      offset,
+      root,
+      angle: angle + offset,
+      born: now + a.delay,
+      travel: 0,
+      hits: {},
+      lines: [],
+    })
+  }
 }
 function ray(s: RoomState, f: Effect, targets: Body[]) {
   const result = new Set<Body>(),
@@ -267,9 +310,9 @@ function ray(s: RoomState, f: Effect, targets: Body[]) {
       let blocked =
         solid(s, q, 0) || (!s.rooms.some((r) => inside(q, r)) && !s.paths.some((r) => inside(q, r)))
       for (const t of targets)
-        if (t.id !== f.owner && dist(q, t) <= t.r + a.r) {
+        if (!t.underground && t.id !== f.owner && dist(q, t) <= t.r + a.r) {
           result.add(t)
-          if (t.kind !== '巫师') blocked = true
+          if (t.expires) blocked = true
         }
       if (blocked) {
         angle = solid(s, { x: q.x, y: end.y }, 0) ? Math.PI - angle : -angle
@@ -289,7 +332,7 @@ export function effects(s: RoomState, dt: number, feedback: (t: Body, n: number,
   if (w && w.next <= now) {
     w.next += 500
     for (const p of all)
-      if (!p.expires) {
+      if (!p.expires && !p.underground && !(p.flags.庇! > now)) {
         if (w.kind === '雨') {
           clear(p, '火')
           build(s, p, '水', 18, true)
@@ -297,6 +340,70 @@ export function effects(s: RoomState, dt: number, feedback: (t: Body, n: number,
       }
   }
   if (w && w.end <= now) delete s.weather
+  const added: Effect[] = []
+  const triggers = (s.triggers ??= {})
+  for (const key of Object.keys(triggers)) if (now - triggers[+key]!.start >= 1000) delete triggers[+key]
+  // Secondary hits retain the original caster and never schedule further descendants.
+  function reactions(t: Body, f: Effect, wet: boolean, frozen: boolean) {
+    if (f.enemy || f.secondary || t.expires) return
+    const a = f.a
+    const extra = (at: Body, hit: Values, r: number, exclude?: string) => {
+      const budget = (triggers[f.root ?? f.id] ??= { start: now, count: 0 })
+      if (budget.count >= 24) return undefined
+      budget.count++
+      const child: Effect = {
+        ...point(at),
+        owner: f.owner,
+        enemy: false,
+        secondary: true,
+        exclude,
+        id: ++s.serial,
+        a: {
+          ...a,
+          name: '元素冲击',
+          form: '冲击',
+          hit,
+          charge: {},
+          push: 0,
+          delay: 0,
+          period: 0,
+          r,
+          life: 300,
+        },
+        angle: 0,
+        born: now,
+        travel: 0,
+        hits: {},
+        lines: [],
+      }
+      added.push(child)
+      return child
+    }
+    if (a.hit.火 && a.mods?.余烬 && !(t.flags.烬! > now)) {
+      t.flags.烬 = now + 600
+      extra(t, { 火: (a.hit.火 * a.mods.余烬) / 100 }, 85)
+    }
+    if (frozen && (a.hit.岩 || a.hit.物)) extra(t, { 岩: 25 + (a.mods?.碎冰 ?? 0) }, 110, t.id)
+    if (wet && a.hit.雷) {
+      const seen = new Set([t.id])
+      let origin = t
+      for (let k = 0; k < 1 + (a.mods?.导电 ?? 0); k++) {
+        const next = all
+          .filter(
+            (u) => u.hp && !u.underground && u.flags.水! > now && !seen.has(u.id) && dist(origin, u) <= 180,
+          )
+          .sort((x, y) => dist(origin, x) - dist(origin, y))[0]
+        if (!next) break
+        const jump = extra(next, { 雷: (a.hit.雷 * 0.45) / 1.25 }, 14)
+        if (jump) {
+          jump.only = next.id
+          jump.lines = [point(origin), point(next)]
+        }
+        origin = next
+        seen.add(next.id)
+      }
+    }
+  }
   s.fx = s.fx.filter((f) => {
     const { a } = f,
       age = now - f.born,
@@ -305,7 +412,7 @@ export function effects(s: RoomState, dt: number, feedback: (t: Body, n: number,
     if (age >= a.life || !a.life || (channel(a) && !owner?.hp)) return false
     if (channel(a) && owner) {
       Object.assign(f, point(owner))
-      const delta = owner.angle - f.angle,
+      const delta = owner.angle + (f.offset ?? 0) - f.angle,
         limit = dt * 1.5 * Math.PI
       f.angle +=
         a.form === '喷射'
@@ -321,16 +428,21 @@ export function effects(s: RoomState, dt: number, feedback: (t: Body, n: number,
         const d = Math.min(a.range - f.travel, flight / steps)
         Object.assign(f, along(f, f.angle, d))
         f.travel += d
+        if (terrainBlock(s, f, 0)) return false
       }
       for (const t of all) {
-        if (!t.hp || (!f.enemy && !owner?.hp) || f.hits[t.id]! > now) continue
-        const hero = t.kind === '巫师'
-        if ((channel(a) || bolt || f.enemy) && t.id === f.owner) continue
+        if (!t.hp || f.hits[t.id]! > now) continue
         if (
-          (f.enemy && !hero && !t.expires && !bolt) ||
-          (!f.enemy && (a.hit.生 ? !hero : channel(a) && hero))
+          (f.only && f.only !== t.id) ||
+          t.id === f.exclude ||
+          (t.underground && a.name !== '陨石') ||
+          t.flags.庇! > now
         )
           continue
+        if (t.kind === '高台术士' && (bolt || channel(a) || dist(f, s.rooms[t.room]!.feature) > 88)) continue
+        const hero = t.kind === '巫师'
+        if ((channel(a) || bolt || f.enemy) && t.id === f.owner) continue
+        if ((f.enemy && !hero && !t.expires && !bolt) || (!f.enemy && a.hit.生 && !hero)) continue
         const distance = dist(t, f)
         if (
           beam
@@ -341,10 +453,13 @@ export function effects(s: RoomState, dt: number, feedback: (t: Body, n: number,
         )
           continue
         if (!f.enemy || hero || t.expires) {
+          const wet = t.flags.水! > now,
+            frozen = t.flags.冻! > now
           const shield = () => t.armor.reduce((sum, x) => sum + x.hp, 0)
           const before = shield(),
             n = strike(s, t, f),
             after = shield()
+          reactions(t, f, wet, frozen)
           feedback(t, n, {
             ...point(t),
             id: t.id,
@@ -361,4 +476,5 @@ export function effects(s: RoomState, dt: number, feedback: (t: Body, n: number,
     }
     return !bolt || f.travel < a.range
   })
+  s.fx.push(...added)
 }

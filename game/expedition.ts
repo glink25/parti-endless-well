@@ -1,190 +1,296 @@
-import { art } from './magic'
-import { body, die, activate, effects } from './battle'
-import { move, open, stage } from './map'
-import { gear } from './items'
+import { art, channel, specials } from './magic'
+import { body, activate, effects } from './battle'
+import { move, open, enter, stage, randomStream } from './map'
+import { gear, mods, stock } from './items'
 import {
   along,
   dist,
   dir,
   point,
   living,
-  seals,
-  rune,
-  puzzle,
-  facility,
+  gathering,
+  inside,
   type Body,
   type Pulse,
   type Hit,
   type RoomState,
   type Chamber,
 } from './shared'
-const difficulty = [1, 1.28, 1.62]
+
 const stats: Record<string, [number, number, number, number]> = {
-  追击者: [78, 94, 25, 52],
-  射手: [59, 66, 23, 245],
-  守卫: [174, 58, 31, 78],
-  首领: [765 * 1.45, 52, 58, 210],
+  追击者: [78, 94, 25, 1],
+  射手: [59, 66, 23, 2],
+  守卫: [120, 58, 31, 3],
+  钻地兽: [105, 120, 24, 3],
+  高台术士: [85, 0, 23, 4],
+  首领: [1600, 68, 58, 0],
 }
-export function wavePlan(count: number, wave: number, elite: boolean) {
-  const n = 2 * (count + wave)
-  return Array.from({ length: n }, (_, j) => {
-    if (wave === 3 && (j === n - 1 || (!j && elite))) return '守卫'
-    if ((wave === 2 && j % 3 === 1) || (wave === 3 && j % 3 === 0)) return '射手'
-    return '追击者'
-  })
+export function roster(r: Chamber, roll: () => number) {
+  let budget = 8 + 3 * (r.count - 1) - (r.elite ? 3 : 0)
+  const names: string[] = []
+  if (r.feature.kind === '高台') {
+    names.push('高台术士')
+    budget -= 4
+  }
+  while (budget > 0) {
+    const choices = ['追击者', '射手', '守卫', '钻地兽'].filter((k) => stats[k]![3] <= budget)
+    const name = choices[Math.floor(roll() * choices.length)]!
+    names.push(name)
+    budget -= stats[name]![3]
+  }
+  return names
 }
-export function vitality(kind: string, level: number, count: number) {
-  return Math.round(stats[kind]![0] * difficulty[level]! * (kind === '首领' ? 1 + 0.28 * (count - 1) : 1))
-}
-function spawn(s: RoomState, r: Chamber, kind: string, i: number, n: number) {
-  const [, , radius] = stats[kind]!,
-    room = s.rooms.indexOf(r),
-    boss = kind === '首领'
-  const max = vitality(kind, s.level, r.count)
-  for (let k = 0; k < 48; k++) {
-    const pos = boss
-      ? point(r)
-      : along(r, (Math.PI * 2 * i) / n + k * 2.4, Math.min(r.h, r.w) * (0.27 + 0.06 * (k % 3)))
+function spawn(s: RoomState, r: Chamber, kind: string, elite = false) {
+  const [hp, , radius] = stats[kind]!
+  const max = Math.round(hp * (kind === '首领' ? 1 + 0.6 * (r.count - 1) : elite ? 1.6 : 1))
+  for (let k = 0; k < 96; k++) {
+    const pos =
+      kind === '高台术士'
+        ? point(r.feature)
+        : kind === '首领'
+          ? point(r)
+          : along(r, k * 2.4 + r.count + s.units.length + r.w, Math.min(r.w, r.h) * (0.19 + 0.05 * (k % 5)))
     if (
-      !boss &&
-      (!open(s, pos, radius, room, true) ||
-        living(s).some((p) => dist(p, pos) < 120) ||
-        s.units.some((p) => dist(p, pos) < radius + p.r))
+      kind !== '高台术士' &&
+      (!open(s, pos, radius, s.current, true) ||
+        living(s).some((p) => dist(p, pos) < (k < 48 ? 260 : 80)) ||
+        s.units.some((u) => dist(u, pos) < radius + u.r))
     )
       continue
-    s.units.push({ ...body('e' + ++s.serial, kind, pos, room, max, radius), until: s.clock + 320 })
+    s.units.push({
+      ...body('e' + ++s.serial, kind, pos, s.current, max, radius),
+      elite,
+      until: s.clock + 320,
+      transition: s.clock + 1500,
+    })
     return
   }
 }
 function decide(s: RoomState, u: Body, dt: number) {
-  if (u.job || u.expires || s.fx.some((f) => f.owner === u.id && f.born > s.clock && f.a.life)) return
-  const p = living(s)
-    .filter((x) => x.room === u.room)
-    .sort((a, b) => dist(u, a) - dist(u, b))[0]
+  const now = s.clock
+  if (u.job || u.expires || u.flags.冻! > now) return
+  const p = living(s).sort((a, b) => dist(u, a) - dist(u, b))[0]
   if (!p) return
-  const [, speed, , preferred] = stats[u.kind]!,
-    d = dist(p, u),
-    boss = u.kind === '首领',
-    bow = u.kind === '射手',
-    claw = u.kind === '追击者'
-  u.angle = dir(u, p)
-  const a = bow
-    ? d >= 95 && d <= 390
-      ? art('雷纹弹', '飞弹', 675, 990, 410, 13, 2400, { 雷: 8.5 }, { 雷: 45 }, 0, 260)
-      : null
-    : claw
-      ? d <= 74
-        ? art('岩爪', '爪', 470, 805, 68, 86.4, 160, { 岩: 10.4 }, {}, 45)
-        : null
-      : d <= (boss ? 145 : 125)
-        ? art('守卫震波', '爪', 805, 1170, 115, 86.4, 180, { 岩: 15 }, {}, 90)
-        : boss && d <= 430
-          ? art('遗迹烈焰', '冲击', 485, 1125, 430, 95, 180, { 火: 25.5 }, { 火: 55 }, 0, 0, 1000)
-          : null
-  if (a && s.clock >= u.until + 180) {
-    for (const k in a.hit) a.hit[k] = a.hit[k]! * difficulty[s.level]! * (boss && a.form !== '冲击' ? 1.3 : 1)
-    u.job = { code: '', a, at: s.clock + a.cast, target: point(p) }
+  const d = dist(p, u),
+    speed = stats[u.kind]![1] * (u.flags.冰! > now ? 0.55 : 1)
+  const walk = (distance: number) => move(s, u, along(u, u.angle, distance), speed * dt)
+  const cast = (a: ReturnType<typeof art>, target = point(p)) => {
+    u.job = { code: '', a, target, at: now + a.cast }
+  }
+  if (u.dash) {
+    const start = point(u)
+    move(s, u, u.dash, 630 * dt, true)
+    for (const hero of living(s))
+      if (dist(hero, u) < u.r + hero.r && !(hero.flags.撞! > now)) {
+        hero.flags.撞 = now + 1100
+        s.fx.push({
+          id: ++s.serial,
+          owner: u.id,
+          enemy: true,
+          ...point(hero),
+          only: hero.id,
+          a: art('冲锋', '冲击', 0, 0, 0, 18, 100, { 岩: 22 }),
+          angle: u.angle,
+          born: now,
+          travel: 0,
+          hits: {},
+          lines: [],
+        })
+        break
+      }
+    if (dist(u, u.dash) < 5 || dist(start, u) < 1) {
+      delete u.dash
+      u.until = now + 2000
+    }
     return
   }
-  const gap = d - (boss && d <= 145 ? 90 : preferred)
-  if (Math.abs(gap) > 6 && !(u.flags.冻! > s.clock))
-    move(s, u, along(u, u.angle, Math.sign(gap) * 100), speed * dt * (u.flags.冰! > s.clock ? 0.55 : 1))
+  u.angle = dir(u, p)
+  if (u.kind === '钻地兽') {
+    if (u.underground) {
+      if (now >= u.transition!) {
+        u.underground = false
+        u.transition = now + 3300
+        cast(art('扑击', '冲击', 800, 600, 0, 86, 180, { 岩: 16 }), point(u))
+      } else if (d > 8) walk(100)
+      return
+    }
+    if (now >= u.transition!) {
+      u.underground = true
+      u.transition = now + 2400
+    }
+    return
+  }
+  if (u.kind === '守卫' && now >= u.transition!) {
+    u.flags.举盾 = now + 2000
+    u.guardHits = 0
+    u.transition = now + 4300
+  }
+  if (u.kind === '首领') {
+    if (now < u.until) return
+    const phase = (u.cycle ?? 0) % 3
+    if (!phase && d > 153 && d < 300) {
+      walk(100)
+      return
+    }
+    if (!phase && d <= 153) cast(art('重锤', '爪', 800, 1500, 150, 125, 180, { 岩: 18 }, {}, 100))
+    else if (phase === 2) cast(art('遗迹烈焰', '冲击', 1200, 1500, 1500, 95, 180, { 火: 20 }, { 火: 55 }))
+    else cast(art('冲锋', '突进', 1100, 1500, 620, 58), along(u, u.angle, Math.min(620, d + 120)))
+    u.cycle = (phase === 0 && d > 153 ? 2 : phase + 1) % 3
+    return
+  }
+  if (u.kind === '高台术士') {
+    if (now >= u.until) cast(art('星火', '冲击', 1200, 2800, 1800, 90, 180, { 火: 18 }))
+    return
+  }
+  if (u.kind === '射手') {
+    if (d <= 390 && now >= u.until)
+      cast(art('雷纹弹', '飞弹', 675, 990, 410, 13, 2400, { 雷: 9 }, { 雷: 45 }, 0, 260))
+    else if (Math.abs(d - 245) > 8) walk(Math.sign(d - 245) * 100)
+    return
+  }
+  const guard = u.kind === '守卫'
+  if (d > (guard ? 120 : 74)) walk(100)
+  else if (now >= u.until)
+    cast(
+      guard
+        ? art('守卫震波', '爪', 805, 1170, 115, 86.4, 180, { 岩: 15 }, {}, 90)
+        : art('岩爪', '爪', 470, 805, 68, 86, 160, { 岩: 10 }, {}, 45),
+    )
 }
-function encounter(s: RoomState, r: Chamber, i: number, rand: () => number) {
-  const team = living(s),
-    here = team.filter((p) => p.room === i),
-    now = s.clock,
-    boss = r.label === '首领',
-    f = r.feature
-  if (!r.active) {
-    if (!here.length || (r.lock && here.length !== team.length) || (boss && seals(s) < 2)) return
-    r.active = true
-    r.count = team.length
-    r.next = now + 900
-    f.at = now + 1200
-    if (boss) {
-      r.runes = [0, 1]
-      r.phase = 1
-      r.next = now + 8000 - 1120 * s.level
-      spawn(s, r, '首领', 0, 1)
-    }
+function nextRoom(s: RoomState) {
+  const i = ++s.current,
+    r = s.rooms[i]!
+  s.fx = s.fx.filter((f) => !f.enemy && channel(f.a))
+  s.units = []
+  s.drops = []
+  s.stock = []
+  Object.values(s.party).forEach((p, j) => {
+    if (p.online) p.room = i
+    else enter(s, p, j)
+  })
+  r.active = true
+  r.participants = living(s).map((p) => p.id)
+  r.count = r.participants.length
+  if (r.label === '首领') {
+    spawn(s, r, '首领')
+    return
   }
-  if (f.kind === '落石' && f.at && now >= f.at && now < f.at + (boss ? 900 : 1000)) {
-    const victims = team.filter((p) => dist(p, f) <= f.r)
-    if (victims.length) {
-      f.at = 0
-      for (const p of victims) {
-        p.hp -= 22
-        if (p.hp <= 0) die(s, p)
-      }
-    }
+  const roll = randomStream(s, i, 73),
+    names = roster(r, roll)
+  if (names.length >= 3 && roll() < 0.5) {
+    r.reserves = names.splice(Math.ceil((names.length * 2) / 3))
+    r.next = s.clock + 6000
   }
-  const foes = s.units.filter((u) => u.room === i && !u.expires && u.hp > 0)
+  names.forEach((kind, j) => spawn(s, r, kind, r.elite && !j))
+}
+function encounter(s: RoomState) {
+  const r = s.rooms[s.current]!,
+    now = s.clock
+  if (!living(s).length) {
+    s.mode = 'lost'
+    return
+  }
+  if (!r.lock && Object.values(s.party).every((p) => !p.online || inside(p, r, p.r))) r.lock = true
+  if (r.done) {
+    const group = gathering(s)
+    if (r.openedAt === undefined && group.ready === group.total) r.openedAt = now
+    if (r.openedAt !== undefined && living(s).some((p) => inside(p, s.rooms[s.current + 1]!, p.r)))
+      nextRoom(s)
+    return
+  }
+  const foes = s.units.filter((u) => !u.expires && u.hp)
+  const boss = r.label === '首领'
   if (boss) {
-    const chief = foes.find((x) => x.kind === '首领')
+    const chief = foes.find((u) => u.kind === '首领')
     if (chief) {
-      const phase = chief.hp <= chief.max * 0.33 ? 3 : chief.hp <= chief.max * 0.66 ? 2 : 1
-      if (phase > r.phase) {
-        r.phase = phase
-        r.runes = [0, 1, 2, 3]
-      }
-      r.runes = r.runes.filter((k) => !here.some((p) => dist(p, rune(r, k)) <= 55))
-      if (now >= r.next) {
-        r.next = now + 8000 - 1120 * s.level
-        f.at = now + 900
-        const count = Math.min(r.phase, Math.min(6, 3 + r.count) + s.level - foes.length + 1)
-        for (let j = 0; j < count; j++) spawn(s, r, '追击者', j, count)
+      if (r.phase === 1 && chief.hp <= chief.max / 2) {
+        r.phase = 2
+        for (let i = 0; i < r.count; i++) spawn(s, r, '追击者')
       }
       return
     }
   } else {
-    if (r.label === '解谜' && r.step < 3 && here.some((p) => dist(p, puzzle(r)) <= 48)) r.step++
-    if (foes.length) return
-    if (r.wave < 3) {
-      if (!r.next) r.next = now + 900
+    if (r.reserves.length) {
+      if (!foes.length) r.next = Math.min(r.next, now + 800)
       if (now >= r.next) {
+        for (const name of r.reserves) spawn(s, r, name)
+        r.reserves = []
         r.next = 0
-        r.wave++
-        wavePlan(r.count, r.wave, r.label === '精英').forEach((kind, j, list) =>
-          spawn(s, r, kind, j, list.length),
-        )
       }
       return
     }
-    if (r.label === '解谜' && r.step < 3) return
-    if (r.label === '祭坛' && !r.step) {
-      r.step++
-      r.wave = 0
-      r.active = false
-      return
-    }
+    if (foes.length) return
   }
   r.active = false
   r.done = true
-  r.runes = []
-  for (const p of living(s)) p.gold += [18, 23, 28][s.level]!
-  s.drops.push({ ...point(r), item: gear(s, rand), owner: '', unlock: 0 })
+  s.fx = s.fx.filter((f) => !f.enemy)
+  s.units = s.units.filter((u) => u.expires)
+  const roll = randomStream(s, s.current, 101),
+    used: string[] = []
+  const count = boss || r.elite || s.current === 1 ? r.count : Math.ceil(r.count / 2)
+  for (let i = 0; i < count; i++) {
+    const item = gear(s, roll, boss ? '首领' : r.elite ? '精英' : '普通', s.current === 1, used)
+    const pos = { x: r.x + (i - (count - 1) / 2) * 94, y: r.y }
+    // Temporary player walls should not bury loot.
+    for (let j = 0; j < 10 && !open(s, pos, 10, s.current); j++)
+      pos.x = r.x + (j % 2 ? 1 : -1) * Math.ceil((j + 1) / 2) * 68
+    s.drops.push({ ...pos, item, owner: '', unlock: 0 })
+  }
+  for (const id of r.participants) s.party[id]!.gold += boss ? 40 : r.elite ? 35 : 25
+  if (s.current === 2) stock(s, gathering(s).total, randomStream(s, 2, 153))
+  if (boss) s.mode = 'win'
 }
+export function prepareTraining(s: RoomState) {
+  s.training = { targets: Array.from({ length: 3 }, () => ({ id: '', ready: 0 })) }
+  stage(s)
+  s.book = Object.keys(specials)
+  stock(s, living(s).length, randomStream(s, 0, 71))
+  refreshTraining(s)
+}
+
+function refreshTraining(s: RoomState) {
+  const room = s.rooms[0]!
+  s.training!.targets.forEach((slot, i) => {
+    if (slot.id && s.units.some(u => u.id === slot.id)) return
+    if (slot.id) {
+      slot.id = ''
+      slot.ready = s.clock + 1500
+    }
+    if (slot.ready > s.clock) return
+    slot.id = 'dummy-' + ++s.serial
+    const pos = { x: room.x + (i === 1 ? 90 : 205), y: room.y + (i - 1) * 145 }
+    s.units.push(body(slot.id, '稻草人', pos, 0, 200, 26))
+  })
+  Object.values(s.party).forEach((p, i) => {
+    if (p.hp > 0 || s.clock < p.until) return
+    enter(s, p, i)
+    p.hp = p.max
+    p.flags = {}
+    p.meter = {}
+  })
+}
+
 export function advance(
   s: RoomState,
   now: number,
-  rand: () => number,
   feedback: (p: Body, n: number, detail: Hit) => void,
   emit?: (v: Pulse) => void,
 ) {
+  if (s.mode !== 'play' || !Object.values(s.party).some((p) => p.online)) return
   const dt = Math.max(0.001, Math.min(0.15, (now - s.clock) / 1000))
   s.clock = now
   s.units = s.units.filter((p) => p.hp > 0 && (!p.expires || p.expires > now))
+  if (s.training) refreshTraining(s)
   for (const u of [...living(s), ...s.units]) {
     for (const key in u.flags) if (u.flags[key]! <= now) delete u.flags[key]
     const p = s.party[u.id]
-    if (p?.goal) {
+    if (p?.goal && !(p.flags.冻! > now)) {
       const prev = point(p)
-      move(s, p, p.goal, 220 * dt * (1 + Math.min(0.45, p.wear.袍?.mods.移速 ?? 0)) * (p.flags.速 ? 1.7 : 1))
+      move(s, p, p.goal, 220 * dt * (1 + Math.min(0.45, (mods(p).迅捷 ?? 0) / 100)) * (p.flags.速 ? 1.7 : 1))
       if (dist(p, p.goal) < 1 || dist(prev, p) < 0.1) delete p.goal
-    } else if (!p) decide(s, u, dt)
+    } else if (!p && u.kind !== '稻草人') decide(s, u, dt)
     const v = Math.hypot(u.vx, u.vy)
-    if (v >= 4) {
+    if (v >= 4 && u.kind !== '高台术士') {
       move(s, u, { x: u.x + u.vx, y: u.y + u.vy }, dt * v)
       u.vx *= 0.18 ** dt
       u.vy *= 0.18 ** dt
@@ -192,17 +298,5 @@ export function advance(
     activate(s, u, emit)
   }
   effects(s, dt, feedback)
-  s.rooms.forEach((r, i) => {
-    if (i && !r.done) encounter(s, r, i, rand)
-  })
-  const team = living(s),
-    boss = facility(s, '首领')
-  if (!team.length && Object.values(s.party).some((p) => p.online)) s.mode = 'lost'
-  else if (boss.done && team.length && team.every((p) => dist(p, boss) <= 58)) {
-    if (s.level === 2) s.mode = 'win'
-    else {
-      s.level++
-      stage(s)
-    }
-  }
+  if (!s.training) encounter(s)
 }

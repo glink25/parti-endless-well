@@ -10,7 +10,7 @@ const motifs = {
   page: [26, 31], select: [24], slot: [12, 19], undo: [19, 12],
   error: [10, 9], move: [14], ready: [19, 24, 31], start: [0, 7, 14, 15],
   discover: [24, 31, 38, 39], coin: [31, 38], equip: [7, 19, 24],
-  pickup: [19, 26], drop: [12, 5], forge: [0, 12, 19, 31], seal: [12, 19, 26, 31], rune: [24, 29, 36],
+  pickup: [19, 26], drop: [12, 5], seal: [12, 19, 26, 31], rune: [24, 29, 36],
   win: [0, 7, 12, 16, 19, 26, 28, 31], lost: [15, 14, 10, 7, 0],
   down: [12, 7, 3, 0], revive: [12, 19, 24, 27, 38],
 }
@@ -170,7 +170,7 @@ class Sound {
   cue(name: Cue) {
     if (!this.allow(name, 48)) return
     const notes = motifs[name], long = notes.length >= 4
-    if (['bag','page','book','equip','forge','slot'].includes(name))
+    if (['bag','page','book','equip','slot'].includes(name))
       this.play('noise', name === 'page' ? 3400 : 980, 260, .19, .125)
     notes.forEach((n, i) => {
       const f = pitch(n), d = i * (long ? .128 : .049)
@@ -315,13 +315,9 @@ class Sound {
     const before = old.rooms[p.room]
     if (room && before) {
       if (room.done && !before.done) this.cue('seal')
-      else if (room.step > before.step || room.runes.length < before.runes.length) this.cue('rune')
       if (room.phase > before.phase) this.growl('首领', p, 1.05)
-      if (room.feature.kind === '落石' && before.feature.at && !room.feature.at)
-        this.spell('岩', '冲击', room.feature)
     }
-    if (p.fees > prev.fees) this.cue('forge')
-    else if (p.gold !== prev.gold) this.cue('coin')
+    if (p.gold !== prev.gold) this.cue('coin')
     else if (Object.keys({ ...p.wear, ...prev.wear }).some(k => p.wear[k]?.id !== prev.wear[k]?.id))
       this.cue('equip')
     else if (p.bag.length !== prev.bag.length) this.cue(p.bag.length > prev.bag.length ? 'pickup' : 'drop')

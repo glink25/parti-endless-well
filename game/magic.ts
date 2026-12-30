@@ -14,6 +14,7 @@ export type Art = {
   speed: number
   delay: number
   period: number
+  mods?: Values
   bounce: number
 }
 export function art(

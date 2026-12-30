@@ -1,5 +1,5 @@
 import type { Item } from './shared'
-export const ranks = ['#bdd4d9', '#65efb8', '#df9cff']
+export const ranks = ['#bdd4d9', '#65efb8', '#df9cff', '#ffba48']
 import { Studio, gold, ink, ivory, light, tau } from './atelier'
 export function actor(
   a: Studio,
@@ -19,8 +19,8 @@ export function actor(
   phase = 1,
 ) {
   const hero = kind === '巫师',
-    hound = kind === '追击者',
-    bow = kind === '射手',
+    hound = kind === '追击者' || kind === '钻地兽',
+    bow = kind === '射手' || kind === '高台术士',
     king = kind === '首领'
   const staff = wear.杖,
     robe = wear.袍,
@@ -40,6 +40,54 @@ export function actor(
   }
   p('mist', '#03061a', 0, 2, 0, 43, 1, 39, 0, 0, 0, 'shade')
   const eye = hero ? '#86ffef' : bow ? '#f9aaff' : '#ff693b'
+  if (kind === '稻草人') {
+    const straw = '#edbc59'
+    p('block', '#804729', 0, 23, 0, 8, 48, 8)
+    p('block', '#935633', 0, 43, 0, 78, 6, 6)
+    p('robe', impact > 0.55 ? ivory : '#ac4532', 0, 32, 0, 21, 32, 14)
+    p('rock', straw, 0, 58, 0, 15, 15, 13)
+    p('drum', gold, 0, 68, 0, 24, 3, 23)
+    p('spike', '#cb8738', 0, 77, 0, 17, 20, 17)
+    for (const k of [-1, 1]) {
+      p('block', ink, k * 5, 59, 12, 4, 5, 3)
+      p('block', '#bb5034', k * 21, 43, 0, 18, 14, 15)
+      for (let j = -1; j <= 1; j++)
+        p('block', straw, k * 35, 43 + j * 4, 0, 13, 3, 6, 0, k * j * 0.25)
+    }
+    return
+  }
+  if (kind === '钻地兽') {
+    for (let j = 0; j < 4; j++) {
+      const z = 16 - j * 14
+      p('rock', j % 2 ? '#562e44' : '#ba683b', 0, 18 + bob, z, 22 - j, 19, 17)
+      p('spike', gold, 0, 32 + bob, z, 6, 18, 7, 0, 0, -0.5)
+    }
+    for (const k of [-1, 1]) {
+      p('block', ivory, 22 * k, 11 + bob, 18, 15, 12, 31, 0, k * 0.5)
+      p('gem', '#ffcb54', 8 * k, 23 + bob, 30, 5, 4, 4, 0, 0, 0, 'fire')
+    }
+    p('spike', ivory, 0, 14 + bob, 34, 9, 28, 9, 0, 0, 1.57)
+    return
+  }
+  if (kind === '高台术士') {
+    for (let j = 0; j < 5; j++) {
+      const angle = (j * tau) / 5 + t
+      p(
+        'gem',
+        '#ffad53',
+        Math.cos(angle) * 24,
+        85 + cast * 14,
+        Math.sin(angle) * 24,
+        5,
+        12,
+        5,
+        angle,
+        0,
+        0,
+        'fire',
+      )
+    }
+  }
   if (hound) {
     for (let i = 0; i < 5; i++)
       p(

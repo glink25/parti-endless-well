@@ -1,160 +1,117 @@
-import {
-  puzzle,
-  rune,
-  dist,
-  inside,
-  point,
-  along,
-  dir,
-  living,
-  type Pt,
-  type Body,
-  type Chamber,
-  type RoomState,
-} from './shared'
-import { scrolls } from './magic'
-import { gear } from './items'
+import { dist, inside, point, along, dir, type Pt, type Body, type Chamber, type RoomState } from './shared'
+export function randomStream(s: RoomState, index: number, salt: number) {
+  let seed = (s.seed ^ Math.imul(index + 1, 0x9e3779b1) ^ salt) >>> 0
+  return () => {
+    seed = (seed + 0x6d2b79f5) >>> 0
+    let v = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    v ^= v + Math.imul(v ^ (v >>> 7), 61 | v)
+    return ((v ^ (v >>> 14)) >>> 0) / 4294967296
+  }
+}
+export function enter(s: RoomState, p: Body, i: number) {
+  const r = s.rooms[s.current]!
+  Object.assign(p, {
+    room: s.current,
+    x: r.x - (s.training ? 210 : s.current ? r.w / 2 - 85 : 0),
+    y: r.y + ((i % 4) - 1.5) * 52,
+    vx: 0,
+    vy: 0,
+    until: 0,
+  })
+  delete p.job
+  const m = s.party[p.id]
+  if (m) {
+    delete m.goal
+    delete m.aim
+    m.hand = ''
+  }
+}
+// All templates reserve the central lane and both end strips. Obstacles sit on one flank.
 export function stage(s: RoomState) {
-  let seed = s.seed + s.level * 98713
-  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  const pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)]!
-  const cells = new Map<number, number>(),
-    rooms: Chamber[] = [],
-    paths: RoomState['paths'] = (s.paths = [])
-  const near = (n: number) =>
-    [n - 6, n + 6, ...(n % 6 ? [n - 1] : []), ...(n % 6 < 5 ? [n + 1] : [])].filter((k) => k >= 0 && k < 30)
-  function add(n: number, m = n) {
-    const x = ((n % 6) + (m % 6) + 1) * 650,
-      y = (Math.floor(n / 6) + Math.floor(m / 6) + 1) * 510
-    cells.set(n, rooms.length)
-    cells.set(m, rooms.length)
-    const k = rand()
-    rooms.push({
+  s.current = 0
+  s.paths = []
+  s.rooms = []
+  s.units = []
+  s.fx = []
+  s.stock = []
+  s.drops = []
+  const layouts = [
+    ['开阔厅', 1200, 900, '岩柱'],
+    ['长廊', 1400, 820, '岩柱'],
+    ['分隔厅', 1400, 960, '符墙'],
+    ['台地', 1350, 1050, '高台'],
+  ] as const
+  for (let i = 0; i <= (s.training ? 0 : 5); i++) {
+    const roll = randomStream(s, i, 17),
+      prev = s.rooms[i - 1]
+    const [label, width, height, kind] =
+      i === 0
+        ? s.training ? (['训练场', 1160, 850, '空'] as const) : (['起点', 620, 510, '起点'] as const)
+        : i === 5
+          ? (['首领', 1550, 1200, '空'] as const)
+          : layouts[Math.floor(roll() * 4)]!
+    const w = width + Math.floor(roll() * 100),
+      h = height + Math.floor(roll() * 100)
+    const x = prev ? prev.x + prev.w / 2 + w / 2 + 660 + Math.floor(roll() * 330) : 600,
+      y = 1000
+    const f = {
+      kind: label === '开阔厅' && roll() < 0.5 ? '空' : kind,
+      x: x + (roll() - 0.5) * w * 0.32,
+      y: y + (roll() < 0.5 ? -1 : 1) * (180 + roll() * 65),
+      r: kind === '高台' ? 88 : 62,
+      at: 0,
+    }
+    if (!i) Object.assign(f, { x, y, r: 135 })
+    const room: Chamber = {
       x,
       y,
-      w: (n % 6 !== m % 6 ? 2100 : 980) + rand() * 150,
-      h: Math.abs(m - n) === 6 ? 1700 + rand() * 100 : 700 + rand() * 150,
-      label: '遗迹',
-      seen: !rooms.length,
+      w,
+      h,
+      label,
       links: [],
-      lock: false,
+      lock: !i,
       active: false,
-      done: false,
-      wave: 0,
+      done: !i,
+      elite: i > 0 && i < 5 && roll() < 0.25,
+      participants: [],
+      reserves: [],
       next: 0,
       count: 0,
-      step: 0,
-      phase: 0,
-      runes: [],
-      feature: {
-        kind: !rooms.length ? '起点' : k < 0.26 ? '落石' : k < 0.48 ? '符墙' : k < 0.67 ? '符文' : '岩柱',
-        r: rooms.length ? 55 + Math.floor(rand() * 55) : 135,
-        x,
-        y,
-        at: 0,
-      },
-    })
-  }
-  add(14)
-  while (rooms.length < 14) {
-    const n = pick([...cells.keys()].flatMap(near).filter((k) => !cells.has(k))),
-      free = near(n).filter((k) => !cells.has(k))
-    add(n, free.length && (rooms.length === 1 || rand() < 0.28) ? pick(free) : n)
-  }
-  const edges: { i: number; j: number; n: number; m: number }[] = []
-  for (const [n, i] of cells)
-    for (const m of near(n)) {
-      const j = cells.get(m)
-      if (j !== undefined && i < j) edges.push({ i, j, n, m })
+      phase: 1,
+      feature: f,
     }
-  const reached = new Set([0])
-  function link({ i, j, n, m }: (typeof edges)[number]) {
-    const a = rooms[i]!,
-      b = rooms[j]!
-    a.links.push(j)
-    b.links.push(i)
-    reached.add(j)
-    const horiz = Math.abs(n - m) === 1
-    paths.push({
-      x: horiz ? (a.x + b.x) / 2 : (n % 6) * 1300 + 650,
-      y: horiz ? Math.floor(n / 6) * 1020 + 510 : (a.y + b.y) / 2,
-      w: horiz ? Math.abs(a.x - b.x) : 168,
-      h: horiz ? 168 : Math.abs(a.y - b.y),
-    })
-  }
-  for (let j = 1; j < 14; j++) link(pick(edges.filter((e) => e.j === j && reached.has(e.i))))
-  for (let k = 0; k < 3; k++) {
-    const list = edges.filter((e) => !rooms[e.i]!.links.includes(e.j))
-    if (!list.length) break
-    link(pick(list))
-  }
-  const depths = [0],
-    queue = [0]
-  for (const i of queue)
-    for (const j of rooms[i]!.links)
-      if (depths[j] === undefined) {
-        depths[j] = depths[i]! + 1
-        queue.push(j)
-      }
-  const order = queue.slice(1).reverse(),
-    boss = order.find((i) => rooms[i]!.w > 2000 || rooms[i]!.h > 1600)!
-  rooms[boss]!.label = '首领'
-  const rest = order.filter((i) => i !== boss)
-  for (const label of ['精英', '祭坛', '解谜', '商人', '合成台']) rooms[rest.shift()!]!.label = label
-  rooms[0]!.label = '起点'
-  let index = 0
-  rooms.slice(1).forEach((r) => {
-    r.lock =
-      r.label === '首领' || ++index % 4 === 3 || ['精英', '祭坛', '解谜'].includes(r.label) || rand() < 0.2
-    const f = r.feature
-    f.x += (rand() < 0.5 ? -1 : 1) * (0.16 + rand() * 0.06) * r.w
-    f.y += (rand() - 0.5) * 0.44 * r.h
-  })
-  s.rooms = rooms
-  s.units = []
-  // Keep the footprint of each required pressure plate traversable.
-  for (const room of rooms) {
-    const f = room.feature
-    if (f.kind !== '岩柱' && f.kind !== '符墙') continue
-    const required =
-      room.label === '首领'
-        ? [0, 1, 2, 3].map((i) => rune(room, i))
-        : room.label === '解谜'
-          ? [0, 1, 2].map((step) => puzzle({ ...room, step }))
-          : []
-    if (required.some((q) => solid(s, q, 24))) {
-      f.x = room.x + room.w * 0.21
-      f.y = room.y + (room.label === '解谜' ? -0.22 : 0.22) * room.h
-      if (required.some((q) => solid(s, q, 24))) {
-        f.x = room.x - room.w * 0.21
-        f.y = room.y + room.h * 0.22
-      }
+    if (prev) {
+      prev.links.push(i)
+      room.links.push(i - 1)
+      s.paths.push({ x: (prev.x + x) / 2, y, w: x - prev.x, h: 260 })
     }
+    s.rooms.push(room)
   }
-  s.fx = []
-  s.drops = []
-  s.stock = Array.from({ length: 4 }, () => gear(s, rand))
-  if (rand() < 0.3)
-    s.stock.push({ name: '合成宝珠', slot: '珠', value: 80, id: ++s.serial, tier: 1, mods: {} })
-  const values: Record<string, number> = { 雷生盾火: 180, 岩盾冰生: 160, 岩冰生: 220, 盾岩岩盾: 200 }
-  for (const [code, a] of Object.entries(scrolls))
-    s.stock.push({ id: ++s.serial, slot: '卷', name: a.name, code, tier: 2, value: values[code]!, mods: {} })
-  for (const p of Object.values(s.party)) p.fees = 50
-  living(s).forEach((p, i) => {
-    Object.assign(p, point(rooms[0]!), { room: 0, hp: 100, until: 0, hand: '' })
-    p.x += 54 * i
-    delete p.job
-    delete p.goal
-    delete p.aim
-  })
+  Object.values(s.party).forEach((p, i) => enter(s, p, i))
+}
+export function landing(s: RoomState, p: Body, target: Pt, range: number) {
+  const q = along(p, dir(p, target), Math.min(range, dist(p, target)))
+  const legal = (v: Pt) => traversable(s, v, 0, p.room)
+  if (legal(q)) return q
+  // Do not project a spell into the next encounter.
+  let end = point(p)
+  for (let i = 1; i <= 100; i++) {
+    const t = along(p, dir(p, q), (dist(p, q) * i) / 100)
+    if (!legal(t)) break
+    end = t
+  }
+  return end
+}
+export function terrainBlock(s: RoomState, p: Pt, r: number) {
+  return s.rooms.some(({ feature: f }) =>
+    f.kind === '岩柱' || f.kind === '高台'
+      ? dist(f, p) < f.r + r
+      : f.kind === '符墙' && Math.abs(f.x - p.x) < 21 + r && Math.abs(f.y - p.y) < 110 + r,
+  )
 }
 export function solid(s: RoomState, p: Pt, r: number, skip = '') {
   return (
-    s.rooms.some(({ feature: f }) =>
-      f.kind === '岩柱'
-        ? dist(f, p) < f.r + r
-        : f.kind === '符墙' && Math.abs(f.x - p.x) < 21 + r && Math.abs(f.y - p.y) < 110 + r,
-    ) ||
+    terrainBlock(s, p, r) ||
     s.units.some(
       (u) =>
         u.id !== skip &&
@@ -165,15 +122,20 @@ export function solid(s: RoomState, p: Pt, r: number, skip = '') {
     )
   )
 }
-export function open(s: RoomState, p: Pt, r: number, room: number, enemy = false) {
-  const home = s.rooms[room]
-  return (
-    (home && (enemy || (home.lock && home.active))
-      ? inside(p, home, r)
-      : s.rooms.some((b) => inside(p, b, r)) || s.paths.some((b) => inside(p, b, r))) && !solid(s, p, r)
-  )
+// The entrance closes only when the last teammate has walked through.
+function traversable(s: RoomState, p: Pt, r: number, i: number) {
+  const home = s.rooms[i]!
+  if (inside(p, home, r)) return true
+  if (!home.lock && (inside(p, s.paths[i - 1]!, r) || inside(p, s.rooms[i - 1]!, r))) return true
+  if (!home.done || !s.paths[i]) return false
+  const next = s.rooms[i + 1]!
+  if (home.openedAt !== undefined && inside(p, next, r)) return true
+  return inside(p, s.paths[i]!, r) && (home.openedAt !== undefined || p.x < next.x - next.w / 2)
 }
-export function move(s: RoomState, p: Body, target: Pt, length: number, straight = false, explore = true) {
+export function open(s: RoomState, p: Pt, r: number, room: number, enemy = false) {
+  return (enemy ? inside(p, s.rooms[room]!, r) : traversable(s, p, r, room)) && !solid(s, p, r)
+}
+export function move(s: RoomState, p: Body, target: Pt, length: number, straight = false) {
   const n = Math.min(length, dist(p, target)),
     a = dir(p, target)
   for (let d = 0; d < n; d += 8) {
@@ -183,9 +145,5 @@ export function move(s: RoomState, p: Body, target: Pt, length: number, straight
     )
     if (!next) break
     Object.assign(p, next)
-    if (p.kind === '巫师') {
-      p.room = s.rooms.findIndex((b) => inside(p, b, p.r))
-      if (explore && p.room >= 0) s.rooms[p.room]!.seen = true
-    }
   }
 }

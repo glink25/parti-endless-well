@@ -19,7 +19,7 @@ type Bus = 'music' | 'effects'
 function preference(bus: Bus) {
   try {
     const value = sessionStorage.getItem('well.' + bus)
-    if (value && ['0','1','2','3'].includes(value)) return Number(value)
+    if (value && Number(value) >= 0 && Number(value) <= 3) return Number(value)
   } catch { /* Embedded storage is optional. */ }
   return 2
 }
@@ -210,6 +210,12 @@ class Sound {
       return
     }
     switch (name) {
+      case '龙卷风': sound('吸入',.32,0,.65);return sound('蒸汽',.18,.24,.68)
+      case '水泡囚笼':case '囚泡':sound('水',.28,0,1.36);return sound('盾',.18,.1,1.4)
+      case '破泡':sound('碎裂',.27);return sound('水',.22,.08)
+      case '海啸':sound('海浪',.44,0,.7);return sound('海浪',.27,.4,1.2)
+      case '天体坠落':sound('熔岩',.43,0,.52);return sound('岩',.4,.22,.61)
+      case '冰晶爆破':case '冰霜新星':sound('冰');return sound('碎裂',.26,.11)
       case '黑洞': return sound('黑洞', .42)
       case '重力井': sound('吸入'); return sound('岩', .26, .34)
       case '熔岩弹': return sound('熔岩', .38)
@@ -347,6 +353,7 @@ class Sound {
         if (tick === Math.floor((old.clock - f.born) / interval)) continue
         if (channel(f.a) && f.code) this.sustain(f.code, f.a.form, f, tick)
         else if (f.a.name === '黑洞') this.texture('吸入', f, .22, 0, .86)
+        else if(f.a.name==='龙卷风')this.texture('吸入',f,.16,0,.74)
         else if (f.a.name === '雷暴领域') this.texture(tick % 2 ? '电弧' : '雷', f, .19)
         else if (f.a.name === '火焰环') this.texture('火', f, .18)
         else if (f.a.name === '潮汐冲击') this.texture('海浪', f, .17)

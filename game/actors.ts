@@ -1,3 +1,4 @@
+import {creature} from './creatures'
 import type { Item } from './shared'
 export const ranks = ['#bdd4d9', '#65efb8', '#df9cff', '#ffba48']
 import { Studio, gold, ink, ivory, light, tau } from './atelier'
@@ -16,7 +17,7 @@ export function actor(
   spell: string,
   wear: Record<string, Item> = {},
   impact = 0,
-  phase = 1,
+  phase = 1,variant=0,
 ) {
   const hero = kind === '巫师',
     hound = kind === '追击者' || kind === '钻地兽',
@@ -39,6 +40,7 @@ export function actor(
     if (impact > 0.55) cloth = ivory
   }
   p('mist', '#03061a', 0, 2, 0, 43, 1, 39, 0, 0, 0, 'shade')
+  if(creature(p,kind,t,step,cast,phase,variant))return
   const eye = hero ? '#86ffef' : bow ? '#f9aaff' : '#ff693b'
   if (kind === '霜蛾') {
     const h = 42 + 5 * Math.sin(t * 6) + cast * 10

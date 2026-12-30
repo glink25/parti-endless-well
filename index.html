@@ -26,7 +26,17 @@
     <section id="hud" hidden>
       <div id="stick" hidden aria-hidden="true"><div></div></div>
       <div id="vitals">
-        <div class="crest"><i></i></div>
+        <button id="audioSettings" class="crest" aria-label="打开设置" title="设置">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#dfa451" d="M12 20 7 7l12 8m17 5 5-13-12 8"/>
+            <path fill="currentColor" d="M3 48v-6l7-7-2-10 5-12 11-7 11 7 5 12-2 10 7 7v6Z"/>
+            <path fill="#071329" opacity=".35" d="m24 6 11 7 5 12-2 10 7 7v6H24Z"/>
+            <path fill="#11172e" stroke="#dfa451" stroke-width="2" d="m24 15 11 7 1 10-12 7-12-7 1-10Z"/>
+            <path fill="#86ffef" d="m16 24 5 1-1 6-3-2Zm16 0-5 1 1 6 3-2Z"/>
+            <path fill="var(--trim)" d="m8 35 16 5 16-5-2 5-14 5-14-5Zm16-32 5 6-5 6-5-6Z"/>
+            <path fill="#fff1b6" d="m24 6 2 3-2 3-2-3Z"/>
+          </svg>
+        </button>
         <div class="readings">
           <strong id="hp"></strong><span id="shield"></span>
           <div class="track"><div id="health"></div></div>
@@ -36,12 +46,6 @@
       <div id="notice"></div>
       <nav><button id="bag"></button><button id="book"></button></nav>
       <canvas id="route" aria-label="远征地图"></canvas>
-      <button id="audioSettings" aria-label="设置">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-          <path d="M10 2h4l.6 2.6 2.1.9 2.3-1.4 2.9 2.9-1.4 2.3.9 2.1 2.1.6v3l-2.5.6-.9 2.1 1 1.6-2.8 2.6-2.1-1.4-2 .8-.5 2.2h-3.4l-.5-2.2-2-.8-2.1 1.4-2.8-2.6 1-1.6L3 15.6.5 15v-3l2.1-.6.9-2.1L2.1 7 5 4.1l2.3 1.4 2.1-.9Z"/>
-          <circle cx="12" cy="12.7" r="3.6"/>
-        </svg>
-      </button>
       <div id="belt">
         <button id="combo" aria-label="撤回上一个元素"></button>
         <div id="keys"></div>

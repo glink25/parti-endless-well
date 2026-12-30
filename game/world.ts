@@ -1,3 +1,4 @@
+import { shatter } from './comboVisuals'
 import { ambience } from './habitats'
 import { Snowfall } from './snow'
 import { weatherMix } from './surfaces'
@@ -5,7 +6,8 @@ import { Pipeline } from './pipeline'
 import { duration, gather, ritualColor } from './rituals'
 import { scatter, mote, clamp } from './elements'
 import * as T from 'three'
-import { along, inside, dir, dist, vendorRoom, vendor, type Body, type Pt, type RoomState } from './shared'
+import {aura} from './invocations'
+import { descent,floors, along, inside, dir, dist, vendorRoom, vendor, type Body, type Pt, type RoomState } from './shared'
 import { Studio, ink, ivory, gold, light, tau } from './atelier'
 import { actor, merchant, ranks } from './actors'
 import { bridge, gateway, regions, terrace } from './ruins'
@@ -19,6 +21,10 @@ export { colors }
 const stage: Deck = { x: 0, y: 0, base: 0, dx: 0, dz: 0, w: 730, h: 440 }
 const vec = new T.Vector3()
 const costumes = ['#118f93', '#754ebf', '#d05641', '#3e78cc']
+export function costume(s: RoomState, id: string) {
+  return costumes[Object.keys(s.party).indexOf(id) % costumes.length] ?? ink
+}
+
 export class Vault {
   gl = new T.WebGLRenderer({ antialias: true })
   pipeline = new Pipeline(this.gl)
@@ -100,7 +106,7 @@ export class Vault {
   ) {
     const lobby = !s || s.mode === 'wait' || s.mode === 'win',
       t = performance.now() / 1000
-    const palette = lobby ? 0 : (s.training?.region ?? s.level)
+    const palette = lobby ? 0 : (s.training?.region ?? floors[s.level]!.region)
     const key = lobby ? 'title' : s.seed + '-' + palette
     const pal = regions[palette]!,
       c = pal.magic
@@ -345,6 +351,12 @@ export class Vault {
           }
         }
       }
+      const room=s.rooms[s.current]!
+      if(room.label==='首领'&&room.done&&s.level<2){
+        const q=descent(room)
+        gateway(a,q.x,g(q),q.y,96,c,t)
+        circle(a,g,q,112,c)
+      }
       for (const d of s.drops) {
         const p = a.local(d.x, g(d), d.y)
         const tint = ranks[d.item.tier]!
@@ -362,7 +374,10 @@ export class Vault {
           continue
         }
         if (u.expires) {
-          if (u.kind === '岩墙') {
+          if(u.kind==='地刺'||u.kind==='凝岩'){
+            p('rock','#805450',0,20,0,22,27,23)
+            p('gem',gold,0,50,0,13,21,13)
+          }else if (u.kind === '岩墙') {
             for (let j = 0; j < 3; j++)
               for (let i = -2; i <= 2; i++)
                 p('block', j === 2 ? '#bd8658' : '#875947', 0, 10 + j * 20, i * 28, 36, 19, 27, i * 0.03)
@@ -397,6 +412,12 @@ export class Vault {
             )
           continue
         }
+        if(['生命树','星核'].includes(u.kind)){
+          const boss=s.units.find(x=>x.kind==='首领')
+          if(boss)trace(a,g,u,boss,u.kind==='生命树'?'#80ff83':'#b784ff',4+2*Math.sin(t*4),26,'shine')
+        }
+        aura(p,u,t)
+        if(u.flags.隐身)continue
         if (u.flags.举盾) {
           const shield = a.local(u.x, g(u), u.y, Math.PI / 2 - u.angle)
           shield('block', '#754329', 0, 40, 34, 58, 78, 9)
@@ -438,7 +459,7 @@ export class Vault {
         actor(
           a,
           u.x,
-          g(u),
+          g(u)+(u.flags.浮空||u.flags.水泡?24+6*Math.sin(t*5):0),
           u.y,
           u.r,
           u.model ?? u.kind,
@@ -446,16 +467,17 @@ export class Vault {
           u.flags.冻 ? 0 : t,
           pose.stride,
           pose.cast,
-          costumes[Object.keys(s.party).indexOf(u.id) % 4] ?? ink,
+          costume(s, u.id),
           color,
           s.party[u.id]?.wear,
           impact,
-          s.rooms[u.room]?.phase,
+          s.rooms[u.room]?.phase,u.guardHits,
         )
         a.coat = 'base'
         if (u === me) circle(a, g, u, u.r + 5, '#9bffe1')
         if (u.job) {
-          if (!s.party[u.id] && u.job.a.form === '冲击') circle(a, g, u.job.target, u.job.a.r, '#ff593c')
+          if (!s.party[u.id] && ['冲击','场'].includes(u.job.a.form)) circle(a, g, u.job.target, u.job.a.r, '#ff593c')
+          if(!s.party[u.id]&&u.job.a.form==='射线')trace(a,g,u,along(u,u.angle,u.job.a.range),'#ff7658',4)
           if (u.job.a.form === '突进')
             for (const sign of [-1, 1])
               trace(
@@ -501,6 +523,7 @@ export class Vault {
         // Never show an impact before the simulation confirms its start.
         const clock =
           s.clock < f.born ? Math.min(f.born - 0.01, visualClock) : Math.min(f.born + f.a.life, visualClock)
+        if(f.a.name==='日光'&&clock<f.born)trace(a,g,f,along(f,f.angle,f.a.range),'#ff994d',4)
         if (f.secondary && f.lines.length === 2) {
           const start = f.lines[0]!,
             end = f.lines[1]!
@@ -539,6 +562,12 @@ export class Vault {
           const half = (art.r * Math.PI) / 360
           circle(a, g, me, art.range, light, angle - half, 2 * half)
           for (const k of [-1, 1]) trace(a, g, me, along(me, angle + k * half, art.range), light, 2)
+        } else if(art.speed && art.form==='场'||art.name==='熔岩裂隙'){
+          const origin=landing(s,me,target,art.range)
+          const reach=art.name==='熔岩裂隙'?560:art.speed*art.life/1000
+          const end=landing(s,me,along(origin,angle,reach),reach+art.range)
+          circle(a,g,origin,art.r,light)
+          for(let i=0;i<dist(origin,end);i+=32)trace(a,g,along(origin,angle,i),along(origin,angle,i+16),light,2)
         } else if (['射线', '飞弹'].includes(art.form)) {
           for (let i = 0; i < art.range; i += 21)
             trace(a, g, along(me, angle, i), along(me, angle, Math.min(art.range, i + 12)), light, 2)
@@ -572,7 +601,7 @@ export class Vault {
             v.form,
             loc,
             g(loc),
-            v.form === '减半' ? 585 : v.form === '均衡' ? 316 : 229,
+            v.form === '减半' ? 585 : v.form === '均衡' ? Math.min(650, this.extent * 1.48, this.extent * cam.aspect * 1.3) : 229,
             k,
             cam,
           )
@@ -583,6 +612,8 @@ export class Vault {
     }
     for (const h of this.hits) {
       const k = (t - h.start) / 0.48
+      if (h.projectile === '熔岩弹' || h.projectile === '碎冰岩弹')
+        shatter(a.local(h.x, g(h), h.y), k, h.projectile === '熔岩弹')
       if (h.element === '火' && h.n >= 18) this.pipeline.add('爆炸', h, g(h), Math.min(126, 50 + h.n), k, cam)
       if (h.blocked) circle(a, g, h, 32 + (h.broken ? 52 : 12) * k, '#ffe39a', 0, tau * (1 - k))
       if (h.dead || h.broken)

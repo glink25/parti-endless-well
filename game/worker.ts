@@ -52,7 +52,7 @@ function actor(c: RoomContext, user: RoomPlayer) {
 }
 function valid(v: unknown): v is Pt {
   const p = v as Pt
-  return Number.isFinite(p?.x) && Number.isFinite(p?.y) && Math.abs(p.x) < 20000 && Math.abs(p.y) < 20000
+  return Number.isFinite(p?.x) && Number.isFinite(p?.y) && Math.abs(p.x) < 40000 && Math.abs(p.y) < 20000
 }
 const recipe = (x: unknown): x is string => typeof x === 'string' && /^[岩火冰生雷水盾]{0,4}$/.test(x)
 export default defineRoom({
@@ -72,6 +72,7 @@ export default defineRoom({
     stock: [],
     drops: [],
     book: ['雷生雷'],
+    monsters: [],
   }),
 
   onRestore(c) {
@@ -102,6 +103,7 @@ export default defineRoom({
       s.stock = []
       s.drops = []
       s.book = ['雷生雷']
+      s.monsters = []
     },
     start(c, { player, payload }) {
       if (payload != null && payload !== 'training') return
@@ -112,8 +114,11 @@ export default defineRoom({
       s.mode = 'play'
       s.seed = Math.floor(c.random() * 2147483647)
       s.level = 0
+      delete s.previous
+      delete s.refresh
       s.clock = c.now()
       s.book = ['雷生雷']
+      s.monsters = []
       delete s.weather
       delete s.triggers
       if (payload === 'training') prepareTraining(s)
@@ -142,11 +147,11 @@ export default defineRoom({
         code = (v as { code: string })?.code
       if (!p || !valid(v) || !recipe(code) || !code) return
       p.hand = ''
-      if (p.job || p.until > c.now()) return
+      if (p.flags.水泡 || p.flags.冰棺 || p.flags.浮空 || p.job || p.until > c.now()) return
       const { a, scroll } = magic(p, code, c.now())
       if ((!a.hit.生 && Object.keys(a.hit).length) || ['均衡', '减半', '湮灭'].includes(a.form))
         delete p.flags.庇
-      if (scroll) p.cd[code] = c.now() + 20000
+      if (scroll) p.cd[code] = c.now() + (a.cooldown ?? 20000)
       delete p.goal
       p.angle = dir(p, v)
       p.job = { code, a, target: point(v), at: c.now() + a.cast }

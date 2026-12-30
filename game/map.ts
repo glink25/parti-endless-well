@@ -1,6 +1,17 @@
-import { dist, inside, point, along, dir, type Pt, type Body, type Chamber, type RoomState } from './shared'
+import {
+  floors,
+  dist,
+  inside,
+  point,
+  along,
+  dir,
+  type Pt,
+  type Body,
+  type Chamber,
+  type RoomState,
+} from './shared'
 export function randomStream(s: RoomState, index: number, salt: number) {
-  let seed = (s.seed ^ Math.imul(index + 1, 0x9e3779b1) ^ salt) >>> 0
+  let seed = (s.seed ^ Math.imul(s.level, 31337) ^ Math.imul(index + 1, 0x9e3779b1) ^ salt) >>> 0
   return () => {
     seed = (seed + 0x6d2b79f5) >>> 0
     let v = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -46,14 +57,19 @@ export function stage(s: RoomState) {
     ['错石阵', 1420, 990, '岩柱'],
     ['哨塔关', 1450, 1060, '高台'],
   ] as const
+  delete s.weather
+  delete s.triggers
+  const floor = floors[s.level]!
   const available = [...layouts]
-  for (let i = 0; i <= (s.training ? 0 : 5); i++) {
+  for (let i = 0; i <= (s.training ? 0 : floor.size); i++) {
     const roll = randomStream(s, i, 17),
       prev = s.rooms[i - 1]
     const [label, width, height, kind] =
       i === 0
-        ? s.training ? (['训练场', 1160, 850, '空'] as const) : (['起点', 620, 510, '起点'] as const)
-        : i === 5
+        ? s.training
+          ? (['训练场', 1160, 850, '空'] as const)
+          : (['起点', 620, 510, '起点'] as const)
+        : i === floor.size
           ? (['首领', 1550, 1200, '空'] as const)
           : available.splice(Math.floor(roll() * available.length), 1)[0]!
     const w = width + Math.floor(roll() * 100),
@@ -75,7 +91,11 @@ export function stage(s: RoomState) {
       extras.push({ ...f, y: y - 205 })
     } else if (label === '回廊庭') {
       Object.assign(f, { x: x - 265, y: y - 200 })
-      for (const [dx, dy] of [[265, -200], [-265, 200], [265, 200]] as const)
+      for (const [dx, dy] of [
+        [265, -200],
+        [-265, 200],
+        [265, 200],
+      ] as const)
         extras.push({ ...f, x: x + dx, y: y + dy })
     } else if (label === '错石阵') {
       Object.assign(f, { x, y: y - flank * 180, r: 82 })
@@ -84,7 +104,23 @@ export function stage(s: RoomState) {
       Object.assign(f, { x: x + 165 })
       extras.push({ ...f, kind: '符墙', x: x - 160, y: y - flank * 225 })
     }
+    const elite = floor.elites.includes(i)
+    const pool = ['常规遭遇', '伏击', '怪物巢穴', '元素失控', '狩猎', '兽潮'].filter(
+      (x) => x !== prev?.encounter,
+    )
+    const encounter =
+      !i || label === '首领'
+        ? undefined
+        : elite
+          ? s.level && i > 4
+            ? '双精英'
+            : '精英护卫'
+          : i === 1 && !s.level
+            ? '常规遭遇'
+            : pool[Math.floor(roll() * pool.length)]
     const room: Chamber = {
+      floor: s.level,
+      encounter,
       x,
       y,
       w,
@@ -94,7 +130,7 @@ export function stage(s: RoomState) {
       lock: !i,
       active: false,
       done: !i,
-      elite: i > 0 && i < 5 && roll() < 0.25,
+      elite,
       participants: [],
       reserves: [],
       next: 0,
@@ -110,7 +146,10 @@ export function stage(s: RoomState) {
     }
     s.rooms.push(room)
   }
-  Object.values(s.party).forEach((p, i) => enter(s, p, i))
+  Object.values(s.party).forEach((p, i) => {
+    delete p.history
+    enter(s, p, i)
+  })
 }
 export function landing(s: RoomState, p: Body, target: Pt, range: number) {
   const q = along(p, dir(p, target), Math.min(range, dist(p, target)))
@@ -130,7 +169,7 @@ export function terrainBlock(s: RoomState, p: Pt, r: number) {
     f.kind === '岩柱' || f.kind === '高台'
       ? dist(f, p) < f.r + r
       : f.kind === '符墙' && Math.abs(f.x - p.x) < 21 + r && Math.abs(f.y - p.y) < 110 + r
-  return s.rooms.some(room => blocks(room.feature) || room.extras.some(blocks))
+  return s.rooms.some((room) => blocks(room.feature) || room.extras.some(blocks))
 }
 export function solid(s: RoomState, p: Pt, r: number, skip = '') {
   return (
@@ -140,8 +179,9 @@ export function solid(s: RoomState, p: Pt, r: number, skip = '') {
         u.id !== skip &&
         u.expires &&
         u.hp > 0 &&
-        Math.abs(p.x - u.x) < 18 + r &&
-        Math.abs(p.y - u.y) < 70 + r,
+        (u.kind === '地刺' || u.kind === '凝岩'
+          ? dist(u, p) < r + u.r
+          : Math.abs(p.x - u.x) < 18 + r && Math.abs(p.y - u.y) < 70 + r),
     )
   )
 }

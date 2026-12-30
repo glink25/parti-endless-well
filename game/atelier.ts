@@ -42,6 +42,7 @@ bolt.lineTo(1, 0.28)
 bolt.lineTo(0.13, 0.28)
 bolt.closePath()
 const shapes = {
+  facet: profile([[0, -1], [.85, -.9], [1, .1], [.72, .9], [0, 1]], 5).rotateX(Math.PI / 2),
   bolt: new T.ExtrudeGeometry(bolt, { depth: 0.38, bevelEnabled: false }).translate(0, 0, -0.19),
   flame,
   drop: profile(

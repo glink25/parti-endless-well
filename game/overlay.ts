@@ -1,6 +1,38 @@
-import { vendorRoom, vendor } from './shared'
+import { bestiary, monsterName } from './bestiary'
+import { descent, hasVendor, vendorRoom, vendor } from './shared'
 import type { RoomState, Mage, Pt, Hit } from './shared'
 import type { Vault } from './world'
+const statusNames: Record<string, string> = {
+  地佑: '地佑',
+  涅槃: '涅槃',
+  化身: '化身',
+  反射: '反射',
+  水泡: '水泡',
+  冰棺: '冰棺',
+  链接: '链接',
+  荆棘: '荆棘',
+  浮空: '浮空',
+  失衡: '失衡',
+  冻链: '冻链',
+  断链: '断链',
+  折射: '反射射线',
+  吸收: '反弹飞弹',
+  破甲: '破甲',
+  结界: '结界',
+  缓流: '缓流',
+  水: '潮湿',
+  火: '燃烧',
+  冰: '寒冷',
+  冻: '冻结',
+  雷: '带电',
+  速: '加速',
+  庇: '庇护',
+  举盾: '举盾',
+  防火: '防火',
+  防冰: '防冰',
+  防水: '防水',
+  防雷: '防雷',
+}
 export const floats: (Hit & { n: number; end: number })[] = []
 export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Mage, w: number, h: number) {
   const t = performance.now()
@@ -15,7 +47,46 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
     c.fillStyle = color
     c.fillText(text, q.x, q.y)
   }
-  if (s.current === vendorRoom(s) && s.rooms[s.current]!.done) label(v.project(vendor(s), 130), '商人')
+  const room = s.rooms[s.current]!
+  if (room.label === '首领' && room.done && s.level < 2) label(v.project(descent(room), 110), '下井')
+  const chiefs = s.units.filter((u) => u.kind === '首领' && u.hp)
+  const main = chiefs[0]
+  if (main) {
+    const width = Math.min(300, w * 0.56),
+      left = (w - width) / 2,
+      y = h < 500 ? 83 : w <= 440 ? 194 : w <= 760 ? 182 : 99
+    const name = main.model!
+    const extra =
+      name === '太阳熔炉'
+        ? '　热量 ' + (main.meter.热 ?? 0)
+        : name === '古树之心'
+          ? '　根须 ' + s.units.filter((u) => u.kind === '生命树' && u.hp).length
+          : ''
+    label({ x: w / 2, y: y - 6 }, name + extra + '　失衡 ' + Math.round(main.meter.失衡 ?? 0), '#ffe7a8')
+    c.fillStyle = '#241835'
+    c.fillRect(left - 1, y - 1, width + 2, 8)
+    c.fillStyle = '#ff7354'
+    c.fillRect(
+      left,
+      y,
+      (width * chiefs.reduce((n, u) => n + u.hp, 0)) / (main.max * (name === '镜湖双生' ? 2 : 1)),
+      6,
+    )
+    label(
+      { x: w / 2, y: y + 22 },
+      main.job?.a.name === '过热'
+        ? '过热！立即用水或冰连续降温'
+        : main.flags.失衡
+          ? '核心暴露，集中攻击'
+          : main.underground
+            ? '雷击水面或用陨石震出首领'
+            : bestiary[name]!.tactic,
+      '#ffe9cb',
+      11,
+    )
+  }
+  if (s.current === vendorRoom(s) && s.rooms[s.current]!.done)
+    label(v.project(vendor(s), 130), '灯火商行 · 掌柜')
   for (const u of [...Object.values(s.party), ...s.units]) {
     if (('online' in u && !u.online) || !v.visible(u)) continue
     const hero = s.party[u.id],
@@ -33,20 +104,28 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
     label(
       { x: head.x, y: y - 5 },
       !u.hp
-        ? '等待复活'
+        ? s.training
+          ? '即将起身'
+          : '待救援 · 雷生雷'
         : hero
           ? u === p
             ? ''
             : hero.name
           : u.expires
             ? ''
-            : (u.elite ? '精英 ' : '') + (u.underground ? '潜地' : (u.model ?? u.kind)),
+            : (u.traits?.join(' ') ? u.traits.join(' ') + ' ' : '') +
+              (u.underground ? '潜地' : monsterName(u.model ?? u.kind)),
     )
-    label(
-      { x: foot.x, y: foot.y + 29 },
-      Object.keys(u.flags).join(' ') + (hero && u !== p ? hero.hand : ''),
-      '#ffce76',
-    )
+    if (u.hp) {
+      const statuses = Object.keys(u.flags)
+        .map((key) => statusNames[key])
+        .filter(Boolean)
+        .join(' ')
+      label({ x: foot.x, y: foot.y + 29 }, statuses, '#ffce76')
+      if (!hero && u.job?.code) label({ x: head.x, y: y - 21 }, u.job.code, '#f9beff')
+      if (hero && u !== p && hero.hand)
+        label({ x: foot.x, y: foot.y + (statuses ? 45 : 29) }, '咒式 ' + hero.hand, '#a4e5ff', 11)
+    }
   }
   for (const d of s.drops) label(v.project(d, 62), d.item.name, '#ffcc76')
   for (const f of floats)
@@ -92,7 +171,7 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
 
 // Compress distant halls but keep every bridge continuous in map space.
 export function routeLayout(s: RoomState, w: number, h: number) {
-  const gap = Math.min(14, w * 0.041),
+  const gap = Math.min(14, w * 0.041, (w * 0.28) / Math.max(1, s.paths.length)),
     margin = 7
   const weights = s.rooms.map((r, i) =>
     i === s.current ? 4 : i === s.current - 1 && !s.rooms[s.current]!.lock ? 2 : 1,
@@ -196,13 +275,14 @@ export function map(c: CanvasRenderingContext2D, s: RoomState, p: Mage, d: numbe
       active ? '#21535585' : r.done ? '#183c426b' : '#24314366',
       active ? gold : r.done ? '#539f96' : '#586879',
     )
-    if (active) for (const feature of [r.feature, ...r.extras]) {
-      if (!['高台', '岩柱', '符墙'].includes(feature.kind)) continue
-      const q = project(feature)
-      c.fillStyle = '#101d29'
-      c.fillRect(q.x - 2, q.y - 3, 4, 6)
-    }
-    if (i === vendorRoom(s) && (!active || r.done)) {
+    if (active)
+      for (const feature of [r.feature, ...r.extras]) {
+        if (!['高台', '岩柱', '符墙'].includes(feature.kind)) continue
+        const q = project(feature)
+        c.fillStyle = '#101d29'
+        c.fillRect(q.x - 2, q.y - 3, 4, 6)
+      }
+    if (hasVendor(s, i) && (!active || r.done)) {
       const { x, y } = active ? project(vendor(s)) : b
       path(
         [

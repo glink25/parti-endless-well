@@ -7,8 +7,8 @@ const amber = '#ffae36',
 export const ritualColor: Record<string, string> = {
   减半: '#ff7132',
   均衡: cyan,
-  湮灭: '#fc67d9',
-  场: purple,
+  湮灭: '#ff3441',
+  场: '#ff9947',
 }
 export function duration(form: string) {
   return form === '减半' ? 1.45 : form === '均衡' ? 1.86 : form === '湮灭' ? 1.26 : 0.72
@@ -55,7 +55,7 @@ export function gather(p: Place, form: string, k: number, t: number) {
   const r = 46 + (1 - k) * 64
   for (let i = 0; i < 6; i++) {
     const angle = t * 1.5 + (i * tau) / 6
-    arc(p, i % 2 ? light : c, r, 6, angle, 0.84, 2 + 3 * k)
+    arc(p, i % 2 ? (form === '均衡' ? amber : light) : c, r, 6, angle, 0.84, 2 + 3 * k)
     p('gem', c, Math.sin(angle) * r, 7, Math.cos(angle) * r, 4, 4, 9, angle, 0, 0, 'fire')
   }
   for (let i = 0; i < 16; i++) {
@@ -79,105 +79,100 @@ export function gather(p: Place, form: string, k: number, t: number) {
   }
   glow(p, c, 0, 65, 0, 66 * k)
 }
+// Follow the disc's existing opening and closing windows. Stop outside the photon ring.
+export function infall(p: Place, r: number, k: number) {
+  const scale = Math.min(1, k / .053, (1 - k) / .105)
+  for (let i = 0; i < 34; i++) {
+    const u = (k * (3 + i % 3) + .618 * i) % 1
+    const theta = i * 2.4 + 3 * u + 4 * u ** 3
+    const d = r * (.96 - .62 * u ** 2) * scale
+    const w = (3 + i % 5) * scale * Math.sin(Math.PI * u)
+    const x = Math.sin(theta) * d, z = Math.cos(theta) * d
+    const y = 10 + 36 * (1 - u) + .13 * x
+    if (w < .2) continue
+    p('gem', i % 3 ? '#b65736' : amber, x, Math.max(6, y), z,
+      w, w * .68, w * (2 + u), theta + 1.77, theta, .14, 'fire')
+  }
+}
+
+function nova(p: Place, k: number) {
+  const flight = clamp((k - .11) / .89)
+  const expansion = 1 - (1 - flight) ** 3
+  const core = 1 - clamp(flight * 4)
+  glow(p, amber, 0, 48, 0, 134 * core)
+  if (core > 0) p('rock', light, 0, 48, 0, 24 * core, 24 * core, 24 * core, k * 7, k, 0, 'fire')
+  for (let i = 0; i < 44; i++) {
+    const theta = i * 2.4, x = Math.sin(theta), z = Math.cos(theta)
+    const d = 37 - 13 * core + (220 + i * 73 % 260) * expansion
+    const h = 46 + 19 * Math.sin(i * 4) + (42 + i % 6 * 12) * Math.sin(Math.PI * flight)
+    const w = (1 - flight) * (7 + i % 8)
+    if (i % 2) {
+      p('rock', '#6f3027', x * d, h, z * d, w * 1.6, w, w * .57, theta, k * 9, flight * 6)
+      p('gem', '#ff9431', x * d, h + w, z * d, w * 1.5, w * .22, w * .64, theta, 0, 0, 'fire')
+    }
+    const ray = Math.sin(Math.PI * clamp(flight * 3.4)) * (70 + i * 47 % 160)
+    if (ray > 1) p('gem', i % 3 ? amber : light, x * ray, 47, z * ray, 5, 4, ray, theta, 0, -.09, 'fire')
+    if (flight > 0) p('gem', amber, x * d, h, z * d, w * .27, w * .3, w * 2, theta, 0, 0, 'fire')
+  }
+}
+
+function collapse(p: Place, k: number) {
+  const split = clamp((k - .28) * 5)
+  const pull = clamp((k - .46) / .35)
+  const r = 53 * clamp(k * 10) * (1 - split)
+  if (r > 1) {
+    for (const x of [-r, r]) for (const y of [-r, r]) {
+      p('box', '#ff3541', 0, y, x, r * 2, 2, 2, 0, 0, 0, 'fire')
+      p('box', '#ff5361', x, 0, y, 2, r * 2, 2, 0, 0, 0, 'fire')
+      p('box', '#ff3541', x, y, 0, 2, 2, r * 2, 0, 0, 0, 'fire')
+    }
+  }
+  // A coherent 4x4x4 lattice separates, then accelerates inward.
+  for (let i = 0; i < 64; i++) {
+    const remain = 1 - clamp(pull ** 2 * (1.42 - .42 * (i % 7) / 6))
+    const size = 16 * clamp(k * 9) * remain * (1 - .6 * split * (i % 5) / 4)
+    if (size < .5) continue
+    const d = (17 + split * (14 + i * 37 % 29)) * remain
+    const x = (i % 4 - 1.5) * d, y = ((i >> 2) % 4 - 1.5) * d, z = ((i >> 4) - 1.5) * d
+    const rot = split * (i + k * 4)
+    p('box', '#231728', x, y, z, size, size, size, rot, rot * .7, 0, 'metal')
+    p('box', '#ff2335', x, y, z, size * 1.03, size * .98, size * .98, rot, rot * .7, 0, 'fire')
+  }
+  glow(p, '#ff1726', 0, 0, 0, 160 * Math.sin(Math.PI * pull))
+  const spark = 26 * Math.sin(Math.PI * clamp((k - .71) * 4))
+  if (spark > 0) p('gem', light, 0, 0, 0, 3, spark, 3, 0, 0, 0, 'fire')
+}
+
 export function scrollRelease(a: Studio, g: Ground, v: Pulse, k: number, visible: (q: Pt) => boolean) {
-  const global = v.form === '减半' || v.form === '均衡'
-  const origin = global && !visible(v) ? v.targets.find(visible) : v
-  if (!origin) return
-  const p = a.local(origin.x, g(origin), origin.y)
-  const fade = 1 - k
-  if (v.form === '减半') {
-    // Hot ejecta leave the poles before the slower molten fragments break free.
-    for (let i = 0; i < 52; i++) {
-      const flight = clamp((k - 0.08 - (i % 5) * 0.032) * 1.46)
-      if (!flight || flight === 1) continue
-      const angle = i % 3 ? i * 2.4 : 1.18 + (i % 2) * Math.PI + 0.084 * Math.sin(i)
-      const radius = 35 + (285 + ((i * 89) % 260)) * (1 - (1 - flight) ** 2)
-      const w = 5 * (1 - flight)
-      p(
-        'prism',
-        i % 3 ? amber : light,
-        radius * Math.sin(angle),
-        16 + (55 + (i % 6) * 17) * Math.sin(flight * Math.PI),
-        radius * Math.cos(angle),
-        w,
-        10 + 48 * (1 - flight),
-        w,
-        angle,
-        0,
-        1.57,
-        'fire',
-      )
-    }
-  } else if (v.form === '均衡') {
-    // Twin wakes in the same phase as the two bodies on the ground.
-    for (const sign of [-1, 1]) {
-      const c = sign === 1 ? amber : cyan
-      for (let i = 0; i < 21; i++) {
-        const u = (k * 1.7 + i * 0.618) % 1
-        const theta = k * 4.72 + 0.38 * Math.sin(k * 6) + u * 2.32
-        const d = (153 + Math.sin(i * 16 + k * 7) * 26) * clamp(k * 5)
-        const w = 5 * Math.sin(Math.PI * u) * Math.min(1, fade * 4)
-        p(
-          'drop',
-          c,
-          sign * Math.cos(theta) * d,
-          5 + 57 * Math.sin(Math.PI * u),
-          sign * Math.sin(theta) * d,
-          w,
-          1.6 * w,
-          w,
-          theta,
-          0,
-          0.6,
-          'fire',
-        )
-      }
-    }
-  } else {
+  const p = a.local(v.x, g(v), v.y)
+  if (v.form === '湮灭') {
     const target = v.targets[0]
-    if (!target) {
-      for (let i = 0; i < 4; i++) arc(p, '#ae91c0', v.r * (1 + 0.25 * k), 6, i * 1.57, 1.13, 3 * fade)
-      return
-    }
-    const q = a.local(target.x, g(target), target.y, -0.58)
-    const split = clamp((k - 0.29) * 5),
-      collapse = clamp((k - 0.66) * 3.5)
-    for (let i = 0; i < 32; i++) {
-      const u = (i * 0.618) % 1,
-        sign = i % 2 ? 1 : -1
-      const height = 10 + Math.sin(split * Math.PI * 0.8) * (1 - collapse) * ((i * 41) % 85)
-      const d = sign * (28 + ((i * 19) % 59) + split * 57) * (1 - collapse)
-      const w = (2 + 9 * u) * Math.min(1, k * 6, fade * 5)
-      q(
-        'prism',
-        i % 3 ? '#4c214f' : '#fb77db',
-        d,
-        height,
-        (u - 0.5) * 310,
-        w,
-        w * 2.65,
-        w * 0.42,
-        k * 5,
-        i + k * 3,
-        0.8,
-        'metal',
-      )
-    }
-    glow(q, '#f34cff', 0, 43, 0, 136 * Math.sin(Math.PI * collapse))
+    if (target) collapse(a.local(target.x, g(target) + 59, target.y, .67 + k * .48), k)
+    else for (let i = 0; i < 4; i++) arc(p, '#ae91c0', v.r * (1 + .25 * k), 6, i * 1.57, 1.13, 3 * (1 - k))
     return
   }
+  if (v.form === '减半') nova(p, k)
   for (const target of v.targets) {
-    if (!visible(target)) continue
+    if (!target.flow || !visible(target)) continue
     const q = a.local(target.x, g(target), target.y)
     if (v.form === '均衡') {
-      for (const sign of [-1, 1]) {
-        const y = 43 + sign * 36 * (1 - clamp(k * 2.25))
-        q('wire', sign < 0 ? amber : cyan, 0, y, 0, 39, 82 * fade, 39, 0, 0, 0, 'fire')
+      const gain = target.flow > 0
+      const u = clamp((k - (gain ? .44 : .04)) / .55)
+      const w = Math.sin(Math.PI * u)
+      if (w < .01) continue
+      const c = gain ? cyan : amber
+      const d = gain ? 1 - u : u
+      arc(q, c, 18 + 27 * d, 8 + d * 68, u * tau, 3.6, 5 * w, -11, 38)
+      glow(q, c, 0, 18 + d * 68, 0, 70 * w)
+      for (let i = 0; i < 7; i++) {
+        const theta = u * tau + i * 2.4
+        q('gem', c, Math.sin(theta) * 32, 8 + d * 75 + i * 4, Math.cos(theta) * 32,
+          3 * w, 8 * w, 3 * w, theta, 0, 0, 'fire')
       }
     } else {
-      const shock = clamp((k - 0.08) * 3)
-      glow(q, amber, 0, 33, 0, 82 * Math.sin(Math.PI * shock))
-      q('prism', '#ffb342', 0, 64, 0, 12 * fade, 98 * fade, 12 * fade, 0, 0.24, 0, 'shine')
+      const shock = Math.sin(Math.PI * clamp((k - .11) * 3))
+      glow(q, amber, 0, 33, 0, 82 * shock)
+      if (shock > 0) q('gem', light, 0, 49, 0, 6, 72 * shock, 6, 0, .24, 0, 'shine')
     }
   }
 }

@@ -2,6 +2,9 @@ import type { Art, Values } from './magic'
 export type Pt = { x: number; y: number }
 export type Box = Pt & { w: number; h: number }
 export type Chamber = Box & {
+  floor?: number
+  encounter?: string
+  hazardAt?: number
   label: string
   links: number[]
   openedAt?: number
@@ -14,7 +17,7 @@ export type Chamber = Box & {
   next: number
   count: number
   phase: number
-  extras: Chamber["feature"][]
+  extras: Chamber['feature'][]
   feature: Pt & { kind: string; r: number; at: number }
 }
 export type Item = {
@@ -27,6 +30,11 @@ export type Item = {
   code?: string
 }
 export type Body = Pt & {
+  traits?: string[]
+  traitAt?: number
+  marker?: string
+  lastSpell?: string
+  history?: (Pt & { hp: number; at: number })[]
   model?: string
   id: string
   kind: string
@@ -61,8 +69,15 @@ export type Mage = Body & {
   goal?: Pt
   aim?: Pt
 }
-export type Pulse = Pt & { from: Pt; form: string; code: string; r: number; targets: Pt[] }
+export type Pulse = Pt & {
+  from: Pt
+  form: string
+  code: string
+  r: number
+  targets: (Pt & { flow?: number })[]
+}
 export type Hit = Pt & {
+  projectile?: '熔岩弹' | '碎冰岩弹'
   id: string
   n: number
   element: string
@@ -80,9 +95,11 @@ export type Effect = Pt & {
   angle: number
   offset?: number
   root?: number
+  imbue?: string
   secondary?: boolean
   only?: string
   exclude?: string
+  slowed?: number
   travel: number
   hits: Values
   lines: Pt[]
@@ -102,9 +119,12 @@ export interface RoomState {
   fx: Effect[]
   rooms: Chamber[]
   paths: Box[]
+  refresh?: number
+  previous?: string[]
   stock: Item[]
   drops: (Pt & { item: Item; owner: string; unlock: number })[]
   book: string[]
+  monsters: string[]
   weather?: { kind: string; end: number; next: number }
 }
 export interface Actions {
@@ -129,9 +149,38 @@ export const inside = (p: Pt, b: Box, m = 0) =>
   Math.abs(p.x - b.x) <= b.w / 2 - m && Math.abs(p.y - b.y) <= b.h / 2 - m
 export const living = (s: RoomState) => Object.values(s.party).filter((p) => p.online && p.hp > 0)
 
-export const vendorRoom = (s: RoomState) => s.training ? 0 : 2
+export const floors = [
+  {
+    name: '腐化森林',
+    size: 6,
+    shops: [2, 5],
+    elites: [4],
+    region: 0,
+    bosses: ['古树之心', '狂角兽王', '孢母女王'],
+  },
+  {
+    name: '沉没遗迹',
+    size: 9,
+    shops: [2, 5, 8],
+    elites: [3, 7],
+    region: 1,
+    bosses: ['深海吞噬者', '镜湖双生', '潮汐典狱长'],
+  },
+  {
+    name: '日轮神殿',
+    size: 7,
+    shops: [3, 6],
+    elites: [2, 5],
+    region: 4,
+    bosses: ['太阳熔炉', '星界编织者', '井底之王'],
+  },
+]
+export const hasVendor = (s: RoomState, i: number) =>
+  s.training ? i === 0 : floors[s.level]!.shops.includes(i)
+export const vendorRoom = (s: RoomState) => (hasVendor(s, s.current) ? s.current : -1)
+export const descent = (r: Chamber) => ({ x: r.x + r.w / 2 - 145, y: r.y, w: 240, h: 260 })
 export const vendor = (s: RoomState) => {
-  const r = s.rooms[vendorRoom(s)]!
+  const r = s.rooms[s.current]!
   if (s.training) return { x: r.x - 300, y: r.y }
   return { x: r.x + r.w / 2 - 92, y: r.y - 72 }
 }
@@ -143,7 +192,7 @@ export function gate(s: RoomState): Box {
 }
 export function gathering(s: RoomState) {
   const online = Object.values(s.party).filter((p) => p.online)
-  const exit = s.paths[s.current] ? gate(s) : null
+  const exit = s.paths[s.current] ? gate(s) : s.current ? descent(s.rooms[s.current]!) : null
   return {
     total: online.length,
     ready: online.filter((p) => p.hp && exit && inside(p, exit)).length,

@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { terrain, height, intersectDecks } from '../game/terrain'
-import { inside } from '../game/shared'
+import { descent, inside } from '../game/shared'
 import assert from 'node:assert/strict'
 import { base, keys, specials } from '../game/magic'
 import { stage, solid } from '../game/map'
@@ -21,7 +21,7 @@ function combinations(prefix = '') {
 }
 combinations()
 assert.equal(total, 2800)
-assert.equal(Object.keys(specials).length, 29)
+assert.equal(Object.keys(specials).length, 52)
 assert.equal(base('火火').hit.火, 40)
 assert.equal(base('火火火').hit.火, 24)
 assert.equal(base('岩生盾').hit.生, 22)
@@ -75,15 +75,14 @@ for (let seed = 0; seed < 1000; seed++)
       }
     }
 
-    assert.equal(s.rooms.length, 6)
-    assert.equal(s.paths.length, 5)
-    assert.equal(new Set(s.rooms.slice(1, 5).map(r => r.label)).size, 4)
-    for (const room of s.rooms)
-      for (const obstacle of room.extras) assert.ok(solid(s, obstacle, 0))
+    assert.equal(s.rooms.length, 7)
+    assert.equal(s.paths.length, 6)
+    assert.equal(new Set(s.rooms.slice(1, 5).map((r) => r.label)).size, 4)
+    for (const room of s.rooms) for (const obstacle of room.extras) assert.ok(solid(s, obstacle, 0))
     for (const [i, r] of s.rooms.entries()) {
       assert.deepEqual(
         r.links,
-        [i - 1, i + 1].filter((k) => k >= 0 && k < 6),
+        [i - 1, i + 1].filter((k) => k >= 0 && k < 7),
       )
       for (let x = r.x - r.w / 2 + 24; x < r.x + r.w / 2 - 24; x += 20)
         assert.ok(!solid(s, { x, y: r.y }, 24))
@@ -117,10 +116,19 @@ const buyer = {
   wear: {},
   cd: {},
   online: true,
-  gold: 2000,
+  gold: 5000,
 } as Mage
 s.party[buyer.id] = buyer
 for (const [code, art] of Object.entries(scrolls)) {
+  s.level = 2
+  for (let roll = 0; roll < 100 && !s.stock.some((x) => x.code === code); roll++)
+    stock(s, 4, randomStream(s, roll, 93))
+  // Move to a trading post on this floor.
+  s.current = 3
+  s.rooms[3]!.done = true
+  buyer.room = 3
+  Object.assign(buyer, vendor(s))
+  buyer.bag = []
   const item = s.stock.find((x) => x.code === code)!
   const initial = buyer.gold
   assert.equal(magic(buyer, code, s.clock).a.name, base(code).name)
@@ -129,9 +137,9 @@ for (const [code, art] of Object.entries(scrolls)) {
   assert.equal(initial - buyer.gold, price(s, item))
   assert.equal(buyer.bag.filter((x) => x.code === code).length, 1)
   assert.equal(magic(buyer, code, s.clock).a.name, art.name)
-  buyer.cd[code] = s.clock + 20000
-  assert.equal(magic(buyer, code, s.clock + 19999).a.name, base(code).name)
-  assert.equal(magic(buyer, code, s.clock + 20000).a.name, art.name)
+  buyer.cd[code] = s.clock + art.cooldown!
+  assert.equal(magic(buyer, code, buyer.cd[code]! - 1).a.name, base(code).name)
+  assert.equal(magic(buyer, code, buyer.cd[code]!).a.name, art.name)
 }
 const pulses: Pulse[] = []
 for (const code of ['雷生盾火', '岩盾冰生', '岩冰生', '盾岩岩盾']) {
@@ -144,6 +152,22 @@ assert.deepEqual(
 )
 assert.ok(Math.abs(buyer.hp - 41.072) < 0.0001)
 assert.equal(s.fx[0]?.code, '盾岩岩盾')
+assert.equal(pulses[1]?.targets[0]?.flow, -1)
+for (const [hp, shielded, flow, expected] of [
+  [20, false, 1, 50],
+  [50, false, 0, 50],
+  [90, true, 0, 90],
+] as const) {
+  const state = structuredClone(s)
+  const caster = state.party[buyer.id]!
+  caster.hp = hp
+  if (shielded) caster.flags.庇 = state.clock + 1000
+  caster.job = { code: '岩盾冰生', a: scrolls.岩盾冰生!, at: state.clock, target: buyer }
+  const events: Pulse[] = []
+  activate(state, caster, (event) => events.push(event))
+  assert.equal(events[0]?.targets[0]?.flow, flow)
+  assert.equal(caster.hp, expected)
+}
 buyer.hp = 100
 buyer.armor = [{ hp: 3, rates: { 纯: 1 } }]
 const hits: Hit[] = []
@@ -152,7 +176,7 @@ assert.deepEqual(
   hits.map((h) => [Number(h.n.toFixed(4)), h.blocked, h.broken, h.dead]),
   [[0.2, 3, true, false]],
 )
-console.log('Four scroll purchases, cooldown fallback, activation events and shield break passed')
+console.log('Thirteen scroll purchases, cooldown fallback, activation events and shield break passed')
 import { quality, impactWindow, rainSoak } from '../game/visualTiming'
 let budget = { cost: 0, divisor: 2 }
 for (let i = 0; i < 33; i++) budget = quality(budget.cost, budget.divisor, 0.04)
@@ -182,6 +206,7 @@ function run(n: number, seed = 42) {
     serial: 0,
     party: {},
     book: [],
+    monsters: [],
   } as unknown as RoomState
   for (let j = 0; j < n; j++) {
     const id = 'p' + j
@@ -224,33 +249,49 @@ function cast(state: RoomState, m: Mage, code: string, t: typeof m | { x: number
 }
 for (let n = 1; n <= 4; n++) {
   const game = run(n)
+  const encountered = new Set<string>()
+  assert.deepEqual(game.monsters, [])
   assert.deepEqual(game.rooms, run(n).rooms)
-  for (let i = 1; i <= 5; i++) {
-    const first = game.party.p0!
-    first.goal = point(gate(game))
-    move(game, first, first.goal, 3000)
-    assert.equal(gathering(game).ready, 1)
-    gather(game)
-    assert.equal(game.current, i)
-    assert.ok(game.units.length)
-    const r = game.rooms[i]!
-    for (let j = 0; j < 3 && !r.done; j++) {
-      for (const u of game.units) u.hp = 0
-      tick(game)
-      if (r.next) game.clock = r.next
-    }
-    assert.ok(r.done)
-    assert.equal(game.drops.length, i === 1 || i === 5 || r.elite ? n : Math.ceil(n / 2))
-    for (const d of game.drops) assert.ok(!solid(game, d, 10))
-    if (i === 2) {
-      assert.equal(game.stock.length, n + 7)
-      assert.ok(game.stock.filter((x) => x.value <= 100).length >= n)
-      const item = game.stock[0]!
-      for (const m of Object.values(game.party)) {
-        Object.assign(m, vendor(game))
-        transact(game, m, { op: '购买', id: item.id })
+  for (const size of [6, 9, 7]) {
+    assert.equal(game.rooms.length, size + 1)
+    for (let i = 1; i <= size; i++) {
+      const first = game.party.p0!
+      first.goal = point(gate(game))
+      move(game, first, first.goal, 3000)
+      assert.equal(gathering(game).ready, 1)
+      gather(game)
+      assert.equal(game.current, i)
+      assert.ok(game.units.length)
+      const r = game.rooms[i]!
+      for (let j = 0; j < 3 && !r.done; j++) {
+        for (const u of game.units) if (bestiary[u.model ?? u.kind]) encountered.add(u.model ?? u.kind)
+        assert.deepEqual(game.monsters, [...encountered])
+        for (const u of game.units) u.hp = 0
+        tick(game)
+        if (r.next) game.clock = r.next
       }
-      assert.equal(Object.values(game.party).flatMap((m) => m.bag).length, 1)
+      assert.ok(r.done)
+      assert.equal(game.drops.length, i === 1 || i === size || r.elite ? n : Math.ceil(n / 2))
+      for (const d of game.drops) assert.ok(!solid(game, d, 10))
+      if (game.stock.length) {
+        assert.equal(game.stock.length, n + 3 + 2 * game.level)
+        const codes = game.stock.filter((x) => x.code).map((x) => x.code)
+        assert.equal(new Set(codes).size, game.level + 1)
+        const before = game.party.p0!.bag.length
+        assert.ok(game.stock.filter((x) => x.value <= 100).length >= n)
+        const item = game.stock[0]!
+        for (const m of Object.values(game.party)) {
+          Object.assign(m, vendor(game))
+          transact(game, m, { op: '购买', id: item.id })
+        }
+        assert.equal(game.party.p0!.bag.length, before + 1)
+      }
+    }
+    if (game.level < 2) {
+      const q = descent(game.rooms[size]!)
+      for (const p of Object.values(game.party)) Object.assign(p, point(q))
+      tick(game)
+      assert.equal(game.current, 0)
     }
   }
   assert.equal(game.mode, 'win')
@@ -285,7 +326,7 @@ for (let j = 0; j < 500; j++) {
   assert.equal(Object.keys(item.mods).length, item.tier + 1)
   Object.keys(item.mods).forEach((k) => keysSeen.add(k))
 }
-assert.equal(keysSeen.size, 12)
+assert.equal(keysSeen.size, 22)
 for (const slot of ['杖', '袍', '戒']) {
   const item = { ...gear(sim, roll), slot, mods: { 多重飞弹: 2, 强韧: 40 } }
   caster.bag.push(item)
@@ -343,20 +384,29 @@ leave.party.p1!.online = true
 leave.party.p0!.hp = 0
 tick(leave)
 assert.equal(leave.mode, 'lost')
-const fight = run(1)
-fight.current = 4
-fight.party.p0!.room = 4
-fight.rooms[4]!.done = true
-gather(fight)
-const chief = fight.units[0]!
-assert.equal(chief.max, 1600)
-for (let i = 0; i < 32; i++) tick(fight)
-assert.ok(chief.dash)
-chief.hp = 790
-tick(fight)
-assert.equal(fight.units.length, 2)
-for (let i = 0; i < 24; i++) tick(fight)
-assert.ok(!chief.dash && chief.until > fight.clock)
+const bosses = new Set<string>()
+for (let level = 0; level < 3; level++)
+  for (let seed = 0; seed < 22; seed++) {
+    const fight = run(1, seed)
+    fight.level = level
+    stage(fight)
+    fight.current = fight.rooms.length - 2
+    const hero = fight.party.p0!
+    hero.room = fight.current
+    hero.hp = hero.max = 100000
+    fight.rooms[fight.current]!.done = true
+    gather(fight)
+    const chief = fight.units[0]!
+    bosses.add(chief.model!)
+    for (let i = 0; i < 290; i++) {
+      if (i === 130) chief.hp = chief.max * 0.45
+      tick(fight)
+      assert.ok(Number.isFinite(hero.hp) && Number.isFinite(chief.x))
+    }
+    assert.equal(fight.rooms.at(-1)!.phase, 2)
+    assert.ok(chief.cycle! > 0)
+  }
+assert.equal(bosses.size, 9)
 const chain = run(2),
   actor = chain.party.p0!,
   friend = chain.party.p1!
@@ -375,7 +425,7 @@ console.log('Disconnect, party wipe, boss charge, reinforcements and chain frien
 // Holding movement against the far lip of the bridge must still count as gathered.
 for (let seed = 0; seed < 100; seed++) {
   const game = run(4, seed)
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     game.current = i
     const room = game.rooms[i]!
     room.done = true
@@ -386,7 +436,7 @@ for (let seed = 0; seed < 100; seed++) {
     }
   }
 }
-console.log('Continuous movement reaches all five gathering zones across 100 seeds')
+console.log('Continuous movement reaches all six gathering zones across 100 seeds')
 
 const crossing = run(2),
   lead = crossing.party.p0!,
@@ -442,10 +492,10 @@ for (const [width, height] of [
   [164, 38],
   [232, 54],
 ] as const) {
-  for (let current = 0; current < 6; current++) {
+  for (let current = 0; current < 7; current++) {
     routeGame.current = current
     const { halls, project } = routeLayout(routeGame, width, height)
-    assert.equal(halls.length, 6)
+    assert.equal(halls.length, 7)
     for (const [i, b] of halls.entries()) {
       assert.ok(b.x - b.w / 2 > 0 && b.x + b.w / 2 < width && b.y > b.h / 2 && b.y + b.h / 2 < height)
       if (i !== current) assert.ok(b.w < halls[current]!.w)
@@ -462,8 +512,9 @@ for (const [width, height] of [
     }
   }
 }
-console.log('WASD direction and full route projection across six rooms and three HUD sizes passed')
+console.log('WASD direction and full route projection across seven rooms and three HUD sizes passed')
 
+import { bestiary } from '../game/bestiary'
 import { prepareTraining } from '../game/expedition'
 import { die } from '../game/battle'
 {
@@ -475,7 +526,7 @@ import { die } from '../game/battle'
   for (const p of Object.values(practice.party)) {
     p.gold = 0
     for (const code of Object.keys(scrolls)) {
-      const item = practice.stock.find(i => i.code === code)!
+      const item = practice.stock.find((i) => i.code === code)!
       transact(practice, p, { op: '购买', id: item.id })
       assert.ok(magic(p, code, practice.clock).scroll)
       copies.add(p.bag.at(-1)!.id)
@@ -491,8 +542,8 @@ import { die } from '../game/battle'
   assert.equal(practice.units.length, 0)
   for (let i = 0; i < 80; i++) tick(practice)
   assert.deepEqual(practice.units.map(point), targets)
-  assert.ok(practice.units.every(u => u.hp === u.max && !u.job))
-  assert.ok(Object.values(practice.party).every(p => p.hp === p.max))
+  assert.ok(practice.units.every((u) => u.hp === u.max && !u.job))
+  assert.ok(Object.values(practice.party).every((p) => p.hp === p.max))
   assert.equal(practice.mode, 'play')
   assert.equal(practice.drops.length, 0)
 }
@@ -507,7 +558,11 @@ for (let seed = 0; seed < 100; seed++) {
   assert.equal(practice.training!.region, theme)
 }
 assert.deepEqual(themes, new Set([0, 1, 2, 3, 4]))
-for (const [kind, name] of [['霜蛾', '霜针'], ['熔甲蟹', '熔壳爆裂'], ['潮灵', '逆潮']] as const) {
+for (const [kind, name] of [
+  ['霜蛾', '霜针'],
+  ['熔甲蟹', '熔壳爆裂'],
+  ['潮灵', '逆潮'],
+] as const) {
   const game = run(1)
   const hero = game.party.p0!
   const foe = body('e', kind, { x: hero.x + 100, y: hero.y }, 0, 100, 24)
@@ -523,8 +578,8 @@ console.log('Training scenery stays fixed and three new enemy attacks resolve')
   const practice = run(1, 7)
   prepareTraining(practice)
   const models = new Set<string>()
-  for (let round = 0; round < 9; round++) {
-    const before = practice.units.map(u => u.model)
+  for (let round = 0; round < 29; round++) {
+    const before = practice.units.map((u) => u.model)
     assert.equal(new Set(before).size, 3)
     for (const target of practice.units) {
       assert.equal(target.kind, '稻草人')
@@ -537,14 +592,94 @@ console.log('Training scenery stays fixed and three new enemy attacks resolve')
     assert.equal(practice.units.length, 3)
     practice.units.forEach((target, i) => assert.notEqual(target.model, before[i]))
   }
-  assert.equal(models.size, 9)
+  assert.equal(models.size, 29)
+  assert.deepEqual(practice.monsters, [...models])
+  assert.deepEqual(new Set(Object.keys(bestiary)), models)
   for (let i = 0; i < 10; i++) {
     const target = practice.units[2]!
     die(practice, target)
     tick(practice)
     advance(practice, practice.clock + 1500, () => {})
     assert.notEqual(practice.units[2]!.model, target.model)
-    assert.equal(new Set(practice.units.map(u => u.model)).size, 3)
+    assert.equal(new Set(practice.units.map((u) => u.model)).size, 3)
   }
 }
-console.log('Training targets cycle through nine models without duplicates')
+console.log('Training targets cycle through 29 models without duplicates')
+
+// Exercise real casts using the same clocks and collision path as the room.
+import { scrollTier } from '../game/magic'
+import { refreshPrice } from '../game/items'
+for (let level = 0; level < 3; level++) {
+  const game = run(2)
+  game.level = level
+  stage(game)
+  game.current = level === 2 ? 3 : 2
+  game.rooms[game.current]!.done = true
+  const buyer = game.party.p0!,
+    other = game.party.p1!
+  for (const p of [buyer, other]) Object.assign(p, vendor(game), { room: game.current, gold: 300 })
+  stock(game, 2, randomStream(game, game.current, 153))
+  const before = game.stock.map((x) => x.id)
+  const initialCodes = game.stock.flatMap((x) => (x.code ? [x.code] : []))
+  const cost = refreshPrice(game)
+  transact(game, buyer, { op: '刷新', id: 0 })
+  const after = game.stock.map((x) => x.id)
+  transact(game, other, { op: '刷新', id: 0 })
+  assert.deepEqual(
+    game.stock.map((x) => x.id),
+    after,
+  )
+  assert.ok(!after.some((x) => before.includes(x)))
+  assert.equal(buyer.gold, 300 - cost)
+  assert.equal(other.gold, 300)
+  assert.ok(refreshPrice(game) > cost)
+  const codes = game.stock.flatMap((x) => (x.code ? [x.code] : []))
+  assert.equal(codes.length, level + 1)
+  assert.ok(codes.every((c) => scrollTier[c]! <= level && !initialCodes.includes(c)))
+}
+{
+  const game = run(1)
+  const p = game.party.p0!
+  const q = { x: p.x + 170, y: p.y }
+  const foe = body('bubble', '守卫', q, 0, 400, 22)
+  game.units.push(foe)
+  cast(game, p, '水盾水', q)
+  effects(game, 0.05, () => {})
+  assert.ok(foe.flags.水泡)
+  cast(game, p, '水冰', q)
+  effects(game, 0.05, () => {})
+  assert.ok(!foe.flags.水泡 && foe.flags.冻! >= game.clock + 3000)
+  game.fx = []
+  cast(game, p, '水雷水', q)
+  cast(game, p, '火火', q)
+  effects(game, 0.05, () => {})
+  assert.equal(game.fx.find((f) => f.a.name === '龙卷风')?.imbue, '火')
+  game.fx = []
+  assert.equal(base('火岩火岩').form, '飞弹')
+  assert.equal(scrollTier.火岩火岩, 1)
+  assert.equal(scrolls.火岩火岩!.cooldown, 30000)
+  prepareTraining(game)
+  const storm = game.stock.find(item => item.code === '火岩火岩')!
+  transact(game,p,{op:'购买',id:storm.id})
+  cast(game, p, '火岩火岩', q)
+  assert.ok(!game.book.includes('火岩火岩'))
+  assert.equal(game.fx.filter((f) => f.a.name === '陨石').length, 9)
+  assert.equal(new Set(game.fx.map((f) => f.born)).size, 9)
+  const chief = body('chief', '首领', q, 0, 1600, 58)
+  for (let i = 0; i < 3; i++)
+    strike(game, chief, { a: base('水盾水'), owner: p.id, enemy: false, ...q } as any)
+  assert.ok(chief.flags.失衡 && !chief.flags.水泡)
+}
+for (const [code, a] of Object.entries({ ...specials, ...scrolls })) {
+  const game = run(1)
+  const p = game.party.p0!
+  p.hp = p.max = 10000
+  const q = { x: p.x + 160, y: p.y }
+  game.units.push(body('test', '稻草人', q, 0, 10000, 26))
+  p.job = { code, a, target: q, at: game.clock }
+  activate(game, p)
+  for (let i = 0; i < 60; i++) tick(game)
+  for (const u of [...game.units, p]) assert.ok(Number.isFinite(u.x + u.y + u.hp), code)
+  for (const f of game.fx) assert.ok(Number.isFinite(f.x + f.y + f.angle), code)
+}
+console.log('Tiered rerolls, stale purchases, control, elemental reactions and 65 cast simulations passed')

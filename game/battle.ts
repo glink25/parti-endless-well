@@ -333,7 +333,7 @@ export function activate(s: RoomState, p: Body, emit?: (v: Pulse) => void) {
   }
   const from = point(p)
   const pulse = (at = from, targets: Body[] = []) =>
-    emit?.({ ...point(at), from, code, form: a.form, r: a.r, targets: targets.map(point) })
+    emit?.({ ...point(at), from, code, spellId: a.spellId, form: a.form, r: a.r, targets: targets.map(point) })
   delete p.job
   p.until = now + a.rest + a.delay
   const learn = () => {
@@ -409,6 +409,7 @@ export function activate(s: RoomState, p: Body, emit?: (v: Pulse) => void) {
       const rates: Values = { physical: 0.2 }
       for (const k of 'RFIWT') rates[k] = /[RFITW]/.test(code) ? (code.includes(k) ? 0.8 : 0) : 0.35
       p.armor.push({
+        expires: now + a.life,
         hp: a.r,
         element: code.replaceAll('S', '').at(-1) ?? 'S',
         rates: barriers[code] ?? rates,
@@ -441,7 +442,7 @@ export function activate(s: RoomState, p: Body, emit?: (v: Pulse) => void) {
         setLife(b, (a.form === 'balance' ? b.max : before) / 2)
         return { ...point(b), flow: Math.sign(b.hp - before) }
       })
-      emit?.({ ...loc, from, code, form: a.form, r: a.r, targets })
+      emit?.({ ...loc, from, code, spellId: a.spellId, form: a.form, r: a.r, targets })
       return
     }
     case 'annihilate':

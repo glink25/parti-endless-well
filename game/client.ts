@@ -42,6 +42,7 @@ let state: RoomState | null = null,
   hand = '',
   panel = '',
   page = 0,
+  tipPage = 0,
   monsterPage = 0,
   selected = -1,
   html = '',
@@ -175,11 +176,17 @@ function codex({ book, monsters }: RoomState) {
       ['shop', h('tutorial.merchant.title'), h('tutorial.merchant.body')],
       ['scroll', h('tutorial.scroll.title'), h('tutorial.scroll.body')],
     ]
+    const [mark, title, body] = tips[tipPage]!
+    const list = tips.map(([key, name], i) => button(icon(key!) + name, 'tip', i, i === tipPage)).join('')
     return (
       tabs +
-      '<div class="tips pane">' +
-      tips.map(([mark, title, body]) => `<div><h3>${icon(mark!)}${title}</h3>${body}</div>`).join('') +
-      '</div>'
+      `<div class="folio">
+        <div class="pane spells" id="topics">${list}</div>
+        <div class="pane rune" style="--glow:${colors[mark!] ?? '#e1bd76'}">
+          <div class="seal">${icon(mark!)}</div>
+          <h2>${title}</h2><p class="guidance">${body}</p>
+        </div>
+      </div>`
     )
   }
   const code = book[page] ?? book[0]
@@ -479,7 +486,7 @@ el('contents').onclick = (e) => {
   if (!b) return
   const op = b.dataset.op!,
     n = Number(b.dataset.id)
-  sound.cue(op === 'read' || op === 'inspect' ? 'page' : 'select')
+  sound.cue(op === 'tip' || op === 'read' || op === 'inspect' ? 'page' : 'select')
   if (op === 'preview') {
     open('')
     return send('preview', n)
@@ -489,6 +496,7 @@ el('contents').onclick = (e) => {
     return send('leaveTraining')
   }
   if (op === 'read') page = n
+  else if (op === 'tip') tipPage = n
   else if (op === 'inspect') monsterPage = n
   else if (op === 'move') {
     joystick = n === 1
@@ -598,11 +606,10 @@ function steer(e: PointerEvent) {
   const dx = e.clientX - stick.x,
     dy = e.clientY - stick.y
   const length = Math.hypot(dx, dy)
-  // Let the base follow long drags so reversing takes only a thumb's travel.
+  // Only the input origin follows long drags so reversing takes only a thumb's travel.
   const scale = 38 / Math.max(38, length)
   stick.x = e.clientX - dx * scale
   stick.y = e.clientY - dy * scale
-  ring.style.transform = `translate(${stick.x}px, ${stick.y}px)`
   ring.firstElementChild!.setAttribute('style', `transform: translate(${dx * scale}px, ${dy * scale}px)`)
   if (length < 7) {
     if (stick.direction) {
@@ -639,6 +646,7 @@ field.onpointerdown = (e) => {
   if (joystick && !stick && (!hand || (aim && mobileCast(p)))) {
     field.setPointerCapture(e.pointerId)
     stick = { pointer: e.pointerId, x: e.clientX, y: e.clientY }
+    ring.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`
     ring.hidden = false
     steer(e)
     return
@@ -882,7 +890,7 @@ parti.onState((s) => {
 })
 parti.onEvent('pulse', (raw) => {
   const v = raw as Pulse
-  sound.spell(v.code, v.form, v.from)
+  sound.spell(v.spellId, v.code, v.form === 'blink' ? v.from : v)
   vault.pulses.push({ ...v, start: performance.now() / 1000 })
 })
 parti.onEvent('hit', (raw) => {
@@ -947,7 +955,7 @@ function frame() {
   c.setTransform(d, 0, 0, d, 0, 0)
   c.clearRect(0, 0, w, h)
   if (shown?.mode === 'play' && p && !shown.reveal) {
-    paint(c, vault, shown, p, w, h)
+    paint(c, vault, shown, p, w, h, hand)
     if (!panel) map(routeContext, shown, p, d)
   }
   sampleFrame?.()

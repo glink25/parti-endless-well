@@ -621,7 +621,7 @@ article.wide {
   margin: 0;
   align-self: center;
 }
-.inventory, .folio, .tips {
+.inventory, .folio {
   display: grid;
   gap: 10px;
   min-height: 0;
@@ -764,15 +764,14 @@ article.wide {
   margin: 14px auto;
   gap: 4px;
 }
-.rune dl div, .tips > div {
+.rune dl div {
   background: #203f504f;
   border-top: 1px solid #bca46d66;
   padding: 8px;
 }
 .rune dt { color: #94c8cd; font-size: 12px; }
 .rune dd { margin: 0; font: bold 16px Georgia; }
-.tips { align-content: start; color: #d0e6e9; }
-.tips h3 { margin: 4px 0 8px; }
+.guidance { text-align: left; white-space: pre-line; line-height: 1.8; }
 @media (max-width: 760px), (max-height: 480px) {
   article.wide { padding: 6px; }
   .wide #contents { grid-template-rows: 44px minmax(0, 1fr); }
@@ -799,7 +798,6 @@ article.wide {
   .trade .vacant { flex-direction: row; }
 }
 @media (max-width: 540px) {
-  .tips { grid-template-columns: 1fr; }
   .inventory .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .folio { grid-template-columns: 35% minmax(0, 1fr); }
   .spells button { flex-direction: column; }

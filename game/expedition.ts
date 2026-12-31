@@ -446,6 +446,7 @@ export function advance(
   const dark = s.units.find((u) => u.kind === 'boss' && u.model === 'darkWizard'),
     before = dark?.hp ?? 0
   for (const u of [...living(s), ...s.units]) {
+    if (u.armor.length) u.armor = u.armor.filter((layer) => layer.expires > now)
     for (const key in u.flags) if (u.flags[key]! <= now) delete u.flags[key]
     const p = s.party[u.id]
     if (u.model === 'darkWizard' || (p && p.bag.some((x) => x.code === 'TILT'))) {

@@ -25,6 +25,7 @@ export default {
         this.emitFile({ type: 'asset', fileName: manifest, source })
         const worker = await build({
           entryPoints: ['game/worker.ts'],
+          define: { __FOREST_PREVIEW__: JSON.stringify(process.env.FOREST_PREVIEW === '1') },
           bundle: true, write: false, metafile: true,
           format: 'esm', target: 'es2022', external: [sdk], minifyWhitespace: true,
         })

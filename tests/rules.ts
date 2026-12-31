@@ -1,4 +1,7 @@
 import './i18n'
+import { windup, shieldBody, synthesisRate, kindle, elementalLayers, sustainedMaterial, seamless } from '../game/timbres'
+import { spells, bosses as bossVoices, maps } from '../game/soundDesign'
+import { roster as bossRoster } from '../game/reveal'
 import {catalog} from '../game/i18n'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { terrain, height, intersectDecks } from '../game/terrain'
@@ -10,6 +13,45 @@ import { body, strike, activate } from '../game/battle'
 import { transact } from '../game/items'
 import { gate, gathering, vendor, point, dist, type RoomState } from '../game/shared'
 {
+  let state = 123
+  const random = () => (state = state * 16807 % 2147483647) / 2147483647
+  const power = (x: Float32Array) => x.reduce((n, v) => n + v*v, 0) / x.length
+  for (const [code, duration] of [['F', .06], ['S', .25], ['WIIW', .9]] as const) {
+    const swell = windup(code, duration, random)
+    assert.equal(swell.length, Math.round(duration * synthesisRate))
+    assert.equal(Math.abs(swell[0]!), 0)
+    assert.equal(Math.abs(swell.at(-1)!), 0)
+    const mid = swell.length / 2
+    assert.ok(power(swell.subarray(mid)) > power(swell.subarray(0, mid)))
+  }
+  const shield = shieldBody(random)
+  assert.ok(shield.every(v => Math.abs(v) <= 1))
+  assert.ok(power(shield.subarray(0, 2400)) > power(shield.subarray(-2400)) * 100)
+  assert.equal(elementalLayers('S')[0]![0], 'ward')
+  for (const [name, layers] of Object.entries(spells)) {
+    if (!name.endsWith('Shield')) continue
+    assert.ok(layers.some(([material]) => material === 'ward'), name)
+    assert.ok(!layers.some(([material]) => material === 'guard'), name)
+  }
+  for (const rate of [24000, 44100, 48000]) {
+    const fire = new Float32Array(rate)
+    let seed = 1
+    kindle(fire, rate, () => (seed = seed * 16807 % 2147483647) / 2147483647)
+    assert.ok(fire.every(x => Math.abs(x) <= 1))
+    const energy = (s: Float32Array) => s.reduce((n,x) => n + x*x, 0) / s.length
+    const onset = energy(fire.subarray(0, rate / 10))
+    const tail = energy(fire.subarray(rate / 2))
+    assert.ok(tail > 0 && onset > tail)
+  }
+  const ice = elementalLayers('I')[0]!
+  const mixed = elementalLayers('IIW')
+  assert.deepEqual(mixed.map(layer => layer[0]), ['ice', 'splash'])
+  assert.ok(mixed[0]![2]! < ice[2]!)
+  assert.equal(sustainedMaterial(base('WI')), 'wave')
+  assert.equal(sustainedMaterial(base('FF')), 'jet')
+  assert.equal(sustainedMaterial(base('FTL')), 'hiss')
+  const loop = seamless(Float32Array.from([0,1,2,3,4,5,6,7]), 2)
+  assert.deepEqual([...loop], [2,3,4,5,6,1])
   const orders = new Set<string>()
   for (let seed = 0; seed < 1000; seed++) {
     const order = expeditionRegions(seed)
@@ -20,6 +62,8 @@ import { gate, gathering, vendor, point, dist, type RoomState } from '../game/sh
     orders.add(order.join(','))
   }
   assert.equal(orders.size, 60)
+  assert.equal(new Set(maps.map(m => m.theme)).size, 5)
+  assert.deepEqual(Object.keys(bossVoices).sort(), [...bossRoster].sort())
 }
 let total = 0
 function combinations(prefix = '') {
@@ -28,6 +72,7 @@ function combinations(prefix = '') {
     const code = prefix + k,
       a = base(code)
     assert.ok(catalog.spells.names[a.spellId],code)
+    assert.ok(spells[a.spellId].length, code)
     assert.ok(a.cast > 0 && a.rest > 0 && a.form)
     for (const n of Object.values(a.hit)) assert.ok(Number.isFinite(n))
     total++
@@ -54,6 +99,21 @@ target.job = { code: 'S', a: base('S'), target, at: 0 }
 activate(s, target)
 assert.equal(strike(s, target, { a: { ...base('F'), hit: { F: 20 } } } as any), 13)
 assert.equal(target.armor[0].hp, 68)
+{
+  const practice = run(1)
+  prepareTraining(practice)
+  const mage = practice.party.p0!
+  const start = practice.clock
+  for (const code of ['SSSS', 'SF', 'SS', 'SSS']) {
+    mage.job = { code, a: base(code), target: mage, at: start }
+    activate(practice, mage)
+  }
+  assert.deepEqual(mage.armor.map(x => x.expires - start), [18000, 9000, 12000, 15000])
+  for (const [time, count] of [[8999, 4], [9000, 3], [12000, 2], [18000, 0]] as const) {
+    advance(practice, start + time, () => {})
+    assert.equal(mage.armor.length, count)
+  }
+}
 
 for (let seed = 0; seed < 1000; seed++)
   for (let n = 1; n <= 4; n++) {
@@ -165,6 +225,7 @@ assert.deepEqual(
   pulses.map((v) => v.form),
   ['halve', 'balance', 'annihilate'],
 )
+assert.deepEqual(pulses.map(v => v.spellId), ['supernova','equalize','annihilation'])
 assert.ok(Math.abs(buyer.hp - 41.072) < 0.0001)
 assert.equal(s.fx[0]?.code, 'SRRS')
 assert.equal(pulses[1]?.targets[0]?.flow, -1)
@@ -184,7 +245,7 @@ for (const [hp, shielded, flow, expected] of [
   assert.equal(caster.hp, expected)
 }
 buyer.hp = 100
-buyer.armor = [{ hp: 3, rates: { pure: 1 } }]
+buyer.armor = [{ expires: Infinity, hp: 3, rates: { pure: 1 } }]
 const hits: Hit[] = []
 effects(s, 0.05, (_, n, h) => hits.push(h))
 assert.deepEqual(

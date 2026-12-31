@@ -4,6 +4,32 @@ import { bestiary, monsterName } from './bestiary'
 import { descent, hasVendor, vendorRoom, vendor } from './shared'
 import type { RoomState, Mage, Pt, Hit } from './shared'
 import type { Vault } from './world'
+import { glyphs } from './icons'
+import { keys } from './magic'
+import { colors } from './elements'
+
+const symbols: Record<string, Path2D> = {}
+function showRecipe(c: CanvasRenderingContext2D, code: string, x: number, y: number) {
+  c.save()
+  c.translate(Math.round(x - (code.length - 1) * 11), Math.round(y))
+  c.scale(0.5, 0.5)
+  c.lineJoin = c.lineCap = 'round'
+  for (const key of code) {
+    c.beginPath()
+    c.arc(0, 0, 20, 0, Math.PI * 2)
+    c.fillStyle = '#081629'
+    c.fill()
+    c.strokeStyle = colors[key]!
+    c.lineWidth = 2
+    c.stroke()
+    c.translate(-16, -16)
+    c.lineWidth = 3
+    c.stroke(symbols[key] ??= new Path2D(glyphs[keys.indexOf(key)]!))
+    c.translate(60, 16)
+  }
+  c.restore()
+}
+
 const statusNames: Record<string, string> = catalog.status.flags satisfies Record<
   import('./ids').StatusId,
   string
@@ -11,7 +37,7 @@ const statusNames: Record<string, string> = catalog.status.flags satisfies Recor
 const traitNames: Record<string, string> = catalog.status.traits
 const rescueLabel = translate('hud.overlay.rescue', { recipe: recipeName('TLT') })
 export const floats: (Hit & { n: number; end: number })[] = []
-export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Mage, w: number, h: number) {
+export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Mage, w: number, h: number, hand: string) {
   const t = performance.now()
   function label(q: Pt, text: string, color = '#fff2cc', size = 12) {
     if (!text) return
@@ -117,13 +143,10 @@ export function paint(c: CanvasRenderingContext2D, v: Vault, s: RoomState, p: Ma
         .join(' ')
       label({ x: foot.x, y: foot.y + 29 }, statuses, '#ffce76')
       if (!hero && u.job?.code) label({ x: head.x, y: y - 21 }, recipeName(u.job.code), '#f9beff')
-      if (hero && u !== p && hero.hand)
-        label(
-          { x: foot.x, y: foot.y + (statuses ? 45 : 29) },
-          translate('hud.overlay.formula', { recipe: recipeName(hero.hand) }),
-          '#a4e5ff',
-          11,
-        )
+      if (hero) {
+        const code = (hero === p ? hand : hero.hand) || hero.job?.code
+        if (code) showRecipe(c, code, head.x, y - (hero === p ? 15 : 31))
+      }
     }
   }
   for (const d of s.drops) label(v.project(d, 62), itemName(d.item), '#ffcc76')

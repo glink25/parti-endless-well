@@ -1,8 +1,8 @@
 import { recipeName } from './names'
 import { escapeHtml } from './i18n'
 import { keys } from './magic'
-import { colors } from './spells'
-const glyphs = [
+import { colors } from './elements'
+export const glyphs = [
   'M3 21 7 9 15 3 23 11 28 21 22 27H9Z M7 9 14 15 23 11 M14 15 12 25 M14 15 24 22',
   'M16 29C2 26 6 14 11 10L12 16Q18 10 15 3Q24 7 22 16L26 12Q31 25 16 29ZM16 29Q10 24 17 17Q23 25 16 29Z',
   'M16 2V30M4 9 28 23M4 23 28 9M12 5 16 9 20 5M12 27 16 23 20 27M5 14 10 12 9 7M23 25 22 20 27 18M5 18 10 20 9 25M23 7 22 12 27 14',

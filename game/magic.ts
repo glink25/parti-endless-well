@@ -99,6 +99,7 @@ export const specials: Record<string, Art> = {
   FWWF: art('downpour', 'rain', 900, 700, 0, 0, 8000),
   WIIW: art('blizzard', 'snow', 900, 700, 0, 0, 10000),
 }
+const shieldLife = (code: string) => 9000 + 3000 * (code.split('S').length - 2)
 export const barriers: Record<string, Values> = {
   SR: { physical: 0.75, R: 0.8, F: 0.25, I: 0.25, T: 0.25, W: 0.25 },
   SF: { physical: 0.25, F: 0.9, I: 0.35 },
@@ -113,7 +114,7 @@ for (const [code, spellId] of Object.entries({
   ST: 'groundedShield',
   SW: 'flowingShield',
 } as const))
-  specials[code] = art(spellId, 'shield', 300, 360, 0, code === 'SR' ? 95 : 75)
+  specials[code] = art(spellId, 'shield', 300, 360, 0, code === 'SR' ? 95 : 75, shieldLife(code))
 export const scrolls: Record<string, Art> = {
   FRFR: art('meteorStorm', 'impact', 800, 710, 0, 125, 500, { F:16,R:20,physical:6 },{F:60},290),
   ITSI: art('slowTime', 'buff', 550, 550, 0, 690, 6400),
@@ -161,7 +162,7 @@ export function base(code: string): Art {
     if (count(k)) charge[k] = v * count(k)
   const push = (hit.R ? 180 + 55 * count('R') : 0) + (hit.W ? 120 + 35 * count('W') : 0)
   if (end === 'S') {
-    if (!hit.R) return art('personalShield', 'shield', 180 + 70 * n, rest, 0, 55 + 20 * n)
+    if (!hit.R) return art('personalShield', 'shield', 180 + 70 * n, rest, 0, 55 + 20 * n, shieldLife(code))
     const shape = code.replace(/[RS]/g, '').at(-1),
       ms = 430 + 120 * n
     if (!shape || shape === 'I') return art(shape === 'I' ? 'iceWall' : 'rockWall', 'wall', ms, rest, 430, 44, 9000)

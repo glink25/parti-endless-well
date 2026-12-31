@@ -51,7 +51,7 @@ export type Body = Pt & {
   vy: number
   flags: Values
   meter: Values
-  armor: { hp: number; rates: Values; element?: string }[]
+  armor: { expires: number; hp: number; rates: Values; element?: string }[]
   until: number
   releaseAt?: number
   windup?: number
@@ -76,6 +76,7 @@ export type Mage = Body & {
   aim?: Pt
 }
 export type Pulse = Pt & {
+  spellId: Art['spellId']
   from: Pt
   form: string
   code: string

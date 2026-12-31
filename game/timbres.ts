@@ -1,160 +1,100 @@
-// Render short textures once. Dense clusters of grains cost one playback voice.
-export const rate = 24000
-export const lengths = {
-  W: .58, F: .57, T: 1.15, R: .68, I: .82, L: 1, S: .77,
-  halve: 2.25, balance: 2.4, annihilate: 1.45, blackHole: 2.2,
-  inhale: .88, steam: 1, seaWave: 1.3, arc: .28, fracture: .32, lava: .82,
+import type { Art } from './magic'
+import { elements, type Material, type Recipe } from './soundDesign'
+
+// A doubled element adds weight without stacking two identical transients.
+export function elementalLayers(code: string): Recipe {
+  const keys = [...new Set(code)].filter(k => elements[k])
+  return keys.map((key, i) => {
+    const count = code.split(key).length - 1
+    const level = (.34 + count * .045) / Math.sqrt(keys.length)
+    return [elements[key]!, level, 1.22 - count * .09, .042 * i, .41 + .06 * count]
+  })
 }
-export type Texture = keyof typeof lengths
-export function renderTexture(name: Texture, random = Math.random) {
-  const duration = lengths[name]
-  const data = new Float32Array(Math.ceil(duration * rate))
-  const tau = 2 * Math.PI
-  // Exponentially swept resonator or a band of turbulent noise. Attack and
-  // decay are independent so a reverse swell can end in a sharp cutoff.
-  function grain(t: number, len: number, from: number, to: number, amp: number,
-    attack = .002, noise = false, decay = 5) {
-    const start = Math.round(t * rate), size = Math.round(len * rate)
-    const ratio = (to / from) ** (1 / size)
-    let frequency = from, phase = 0, slow = 0, fast = 0
-    for (let i = 0; i < size && start + i < data.length; i++) {
-      const time = i / rate
-      const envelope = Math.min(1, time / attack, (size - i) / 90) *
-        Math.exp(-decay * Math.max(0, time - attack) / len)
-      let sample: number
-      if (noise) {
-        const x = random() * 2 - 1
-        const a = Math.min(.96, frequency * tau / rate)
-        fast += a * (x - fast)
-        slow += a * .23 * (x - slow)
-        sample = (fast - slow) / Math.sqrt(a)
-      } else {
-        phase += tau * frequency / rate
-        sample = Math.sin(phase)
-      }
-      const j = start + i
-      data[j] = data[j]! + sample * envelope * amp
-      frequency *= ratio
+
+export function sustainedMaterial(a: Art): Material {
+  if (a.spellId === 'freezingStream') return 'wave'
+  if (a.spellId === 'meltingRay') return 'hiss'
+  if (a.spellId === 'lifeFlame' || a.spellId === 'flameSpray' || a.hit.F) return 'jet'
+  if (a.hit.W) return 'wave'
+  if (a.hit.T) return 'spark'
+  if (a.hit.I) return 'split'
+  if (a.hit.L) return 'bloom'
+  return 'hiss'
+}
+
+// Overlap the head and tail of a sustained texture using equal-power fades.
+// The original attack remains available for single shots.
+export function seamless(source: Float32Array, overlap: number) {
+  const out = source.slice(overlap)
+  const start = out.length - overlap
+  for (let i = 0; i < overlap; i++) {
+    const angle = Math.PI * .5 * i / (overlap - 1)
+    out[start + i] = out[start + i]! * Math.cos(angle) + source[i]! * Math.sin(angle)
+  }
+  return out
+}
+
+// Enrich the decoded mono flame once. Short bursts of filtered noise give the
+// ignition weight and put irregular crackles in the range of phone speakers.
+export function kindle(samples: Float32Array, rate: number, random = Math.random) {
+  function burst(time: number, seconds: number, cutoff: number, level: number) {
+    const start = Math.floor(time * rate)
+    const size = Math.min(samples.length - start, Math.floor(seconds * rate))
+    const alpha = 1 - Math.exp(-2 * Math.PI * cutoff / rate)
+    let smooth = 0, low = 0
+    for (let i = 0; i < size; i++) {
+      smooth += alpha * (random() * 2 - 1 - smooth)
+      low += alpha * .19 * (smooth - low)
+      const envelope = Math.min(1, i / (rate * .0015)) * (1 - i / size) ** 3
+      const k = start + i
+      samples[k] = samples[k]! + level * envelope * (smooth - low) / Math.sqrt(alpha)
     }
   }
-  const hiss = (t: number, len: number, f: number, end: number, gain: number, attack = .002, decay = 5) =>
-    grain(t, len, f, end, gain, attack, true, decay)
-  function bubbles(t: number, span: number, count: number) {
-    for (let i = 0; i < count; i++) {
-      const f = 310 + random() ** 2 * 1650
-      grain(t + random() * span, .03 + 32 / f, f, f * 1.72, .11 + random() * .23, .004)
-    }
+  burst(0, .32, 375, .84)
+  burst(.012, .11, 2400, .51)
+  for (let t = .048; t < samples.length / rate; t += .028 + random() * .143)
+    burst(t, .014 + random() * .058, 1450 + random() * 3100, .23 + random() * .4)
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.tanh(samples[i]!)
+}
+
+// A wide band of filtered air keeps the pressure audible without a ringing pitch.
+export const synthesisRate = 24000
+function pressure(data: Float32Array, cutoff: (t: number) => number,
+  amplitude: (t: number) => number, random: () => number) {
+  let fast = 0, slow = 0
+  for (let i = 0; i < data.length; i++) {
+    const t = i / data.length
+    const a = 1 - Math.exp(-2 * Math.PI * cutoff(t) / synthesisRate)
+    fast += a * (random() * 2 - 1 - fast)
+    slow += .19 * a * (fast - slow)
+    data[i] = data[i]! + (fast - slow) * amplitude(t) / Math.sqrt(a)
   }
-  function cracks(t: number, span: number, count: number) {
-    for (let i = 0; i < count; i++) {
-      const at = t + random() * span
-      hiss(at, .01 + random() * .043, 1800 + random() * 4700, 370, .15 + random() * .52)
-    }
+}
+
+export function shieldBody(random = Math.random) {
+  const data = new Float32Array(synthesisRate * .65)
+  pressure(data, t => 510 - 360 * t, t => .84 * Math.exp(-5 * t), random)
+  pressure(data, t => 1250 - 890 * t, t => .36 * Math.exp(-26 * t), random)
+  for (let i = 0; i < data.length; i++) {
+    const t = i / synthesisRate
+    // Short, heavily damped membrane; the pitch drops under the initial load.
+    const impact = Math.sin(2 * Math.PI * (67 * t + 3.8 * (1 - Math.exp(-27 * t))))
+    const fade = Math.min(1, t / .005, (data.length - 1 - i) / (synthesisRate * .06))
+    data[i] = fade * Math.tanh(data[i]! + impact * .93 * Math.exp(-13 * t))
   }
-  function impact(t: number, scale: number) {
-    grain(t, .5, 162 * scale, 35 * scale, .88)
-    hiss(t, .56, 640 * scale, 64, 1.65)
+  return data
+}
+
+const color: Record<string, number> = { S: 520, R: 740, L: 1250, W: 1750, F: 2250, I: 3150, T: 4100 }
+export function windup(code: string, seconds: number, random = Math.random) {
+  const data = new Float32Array(Math.max(1, Math.round(synthesisRate * seconds)))
+  const edge = [...code].reduce((sum, k) => sum + (color[k] ?? 1300), 0) / (code.length || 1)
+  pressure(data, t => 330 + t * 360, t => .52 + .34 * t, random)
+  pressure(data, t => 420 + edge * t * t, t => .23 + .63 * t, random)
+  for (let i = 0; i < data.length; i++) {
+    const t = i / data.length
+    const fade = Math.min(1, i / 180, (data.length - 1 - i) / 240)
+    data[i] = fade * (.43 + .57 * t * t) * Math.tanh(data[i]!)
   }
-  switch (name) {
-    case 'W':
-      hiss(0, .52, 530, 3200, .79, .11, 3)
-      grain(0, .14, 243, 620, .54, .012)
-      bubbles(.02, .44, 32)
-      break
-    case 'F':
-      hiss(0, .56, 1500, 118, 1.65, .044, 3)
-      for (let i = 0; i < 8; i++) hiss(i * .052, .15, 220 + random() * 440, 80, .69, .03)
-      cracks(.015, .46, 27)
-      break
-    case 'T':
-      cracks(0, .066, 12)
-      hiss(.024, .23, 6500, 180, 1.9)
-      impact(.056, .89)
-      for (let i = 0; i < 6; i++) hiss(.11 * i + .11, .53, 190 + random() * 180, 58, 1.3 - i * .16, .053)
-      break
-    case 'arc':
-      for (const t of [0,.024,.092,.143]) {
-        hiss(t, .074, 6100, 530, .92)
-        grain(t, .064, 1780, 96, .39)
-      }
-      break
-    case 'R':
-      impact(0, .78)
-      for (let i = 0; i < 9; i++) {
-        const t = .055 + random() * .45
-        hiss(t, .108, 920, 137, .72)
-        grain(t, .081, 160 + random() * 180, 95, .25)
-      }
-      break
-    case 'I':
-    case 'fracture':
-      cracks(0, .11, 9)
-      for (let i = 0; i < 13; i++) {
-        const f = [1090, 1655, 2580, 3514, 4810][i % 5]! * (1 + random() * .04)
-        grain(random() * duration * .44, duration * .63, f, f * .984, .3 / (1 + i * .12))
-      }
-      break
-    case 'L':
-      for (const [i, f] of [392, 587, 784, 988].entries()) {
-        grain(i * .095, .67, f * .98, f, .31, .085)
-        grain(i * .095, .68, f + 3, f + 4, .18, .13)
-      }
-      break
-    case 'S':
-      hiss(0, .12, 3400, 640, .91)
-      for (const f of [261, 527, 842, 1374, 2240]) grain(.01, .73, f, f, 105 / f)
-      grain(.06, .43, 110, 220, .38, .12)
-      break
-    case 'halve': // supernova
-      hiss(0, .29, 220, 5600, 1.12, .275)
-      grain(0, .29, 146, 1760, .49, .28)
-      impact(.32, 1.37)
-      hiss(.32, 1.91, 4200, 91, 1.68, .009, 3)
-      for (const f of [98,147,294,588]) grain(.36, 1.87, f, f * .96, .32, .115)
-      cracks(.39, .75, 34)
-      break
-    case 'balance':
-      for (const f of [220, 330, 440]) {
-        grain(0, .94, f * .5, f, .32, .79)
-        grain(0, .94, f * 2, f, .32, .79)
-        grain(.94, 1.45, f, f, .47, .016, false, 3)
-        grain(.94, 1.31, f * 3.01, f * 3, .115)
-      }
-      break
-    case 'annihilate':
-      hiss(0, .38, 3900, 110, 1.15, .36)
-      for (const f of [783, 1193, 1850]) grain(0, .38, f, 56, .35, .36)
-      hiss(.38, .032, 6600, 430, 1.82)
-      // Leave a hole before the distant aftershock.
-      grain(.69, .73, 104, 31, .65)
-      hiss(.69, .64, 320, 72, .65)
-      break
-    case 'blackHole':
-    case 'inhale':
-      for (let i = 0; i < (name === 'blackHole' ? 7 : 3); i++) {
-        const t = i * .245
-        grain(t, .73, 290, 36, .5, .21)
-        hiss(t, .68, 1550, 98, .72, .2)
-      }
-      grain(0, duration, 83, 40, .48, .12, false, 1.3)
-      break
-    case 'steam':
-      hiss(0, .97, 1850, 7500, .89, .115, 3)
-      bubbles(0, .32, 15)
-      break
-    case 'seaWave':
-      hiss(0, 1.24, 245, 3100, 1.26, .43, 4)
-      bubbles(.36, .72, 42)
-      break
-    case 'lava':
-      impact(0, .94)
-      bubbles(.08, .42, 10)
-      cracks(.04, .7, 29)
-      hiss(.05, .72, 720, 95, 1.04, .09)
-      break
-  }
-  let peak = .001
-  for (const x of data) peak = Math.max(peak, Math.abs(x))
-  for (let i = 0; i < data.length; i++) data[i] = Math.tanh(data[i]! * 1.65 / peak)
   return data
 }

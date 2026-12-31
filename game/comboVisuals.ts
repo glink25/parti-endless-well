@@ -42,9 +42,9 @@ export function braidedRay(a: Studio, g: Ground, start: Pt, end: Pt, fire: boole
     const theta = i * tau / 8 + (fire ? t : 0)
     const u = (t * 3 + i * .618) % 1, d = fire ? 13 : 9 + u * 30
     const w = fire ? 4 + Math.sin(t * 14) : 5 * (1 - u)
-    p('gem', fire ? (i % 2 ? '#ff9862' : light) : '#97efff',
+    p(fire?'flare':'splinter', '#ffffff',
       d * Math.sin(theta), core[1] + d * Math.cos(theta), length - (fire ? 0 : d * .66),
-      w, w * 3, w, 0, -theta, fire ? 0 : -.45, 'fire')
+      w*3, w * 3, w*3, 0, -theta, fire ? 0 : -.45, 'fire')
   }
 }
 
@@ -59,7 +59,7 @@ export function lava(p: Place, travel: number, t: number, r: number) {
       prev = q
     }
   }
-  p('rock', '#ffffff', 0, 0, 0, r, r, r, t * 5, t * 7, 0, 'magma')
+  p('meteor', '#ffffff', 0, 0, 0, r, r, r, t * 5, t * 7, 0, 'fire')
   for (let i = 0; i < 5; i++) {
     const phi = i * tau / 5 + t * 5
     p('rock', '#462533', r * .82 * Math.sin(phi), r * .82 * Math.cos(phi), 5 * Math.sin(i * 3),
@@ -76,7 +76,7 @@ export function shatter(p: Place, k: number, molten: boolean) {
     const theta = i * 2.4, x = Math.sin(theta), z = Math.cos(theta)
     const d = reach * (.72 + .25 * Math.sin(i * 7))
     const w = fade * (5 + i % 5)
-    p(molten ? 'rock' : 'gem', molten ? '#512933' : '#6ddfff', x * d,
+    p(molten ? 'basalt' : 'splinter', '#ffffff', x * d,
       17 * fade + (28 + i % 4 * 8) * Math.sin(k * Math.PI), z * d,
       w, w, w * 1.8, theta, i, k * 5, molten ? 'stone' : 'fire')
     const spike = 36 * fade ** 4

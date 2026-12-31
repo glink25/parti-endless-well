@@ -1,3 +1,4 @@
+import { loot } from './regalia'
 import {gesture} from './gesture'
 import {links} from './arena'
 import {shot} from './cinema'
@@ -187,7 +188,8 @@ export class Vault {
     const fog = scene.fog as T.Fog
     fog.near = distance + 60
     fog.far = distance + (lobby ? 1150 : 1420)
-    const storm=s?.fx.some(f=>f.a.spellId==='meteor'&&f.born>s.clock+700)
+    const storm = s?.fx.some(f => f.a.spellId === 'meteor' && f.born <= s.clock && s.clock < f.born + f.a.life)
+      && s.fx.some(f => f.a.spellId === 'meteor' && f.born > s.clock + 700)
     const flare=s?.reveal?.boss==='solarFurnace'?Math.sin(Math.PI*(sceneShot?.k??0)):0
     sun.intensity=storm?1.25:2.5+1.6*flare
     sun.position.set(x - 560, 1040, z + 380)
@@ -205,7 +207,7 @@ export class Vault {
         chunk =
           b.dx || b.dz || this.land.bridges.includes(b)
             ? bridge(b, pal)
-            : terrace(b, this.land.bridges, pal, lobby)
+            : terrace(b, this.land.bridges, pal, lobby, s?.seed)
         this.chunks.set(b, chunk)
         scene.add(chunk.group)
       }
@@ -215,7 +217,7 @@ export class Vault {
     }
     if (!lobby) {
       // A continuous ground plane fills the view beyond the walkable perimeter.
-      const ground = ['#203d2c', '#163a42', '#15131e', '#608698', '#955337'][palette]!
+      const ground = ['#143547', '#163a42', '#15131e', '#608698', '#955337'][palette]!
       a.put('box', ground, x, -92, z, 6000, 12, 6000)
       for (let i = 0; i < 50; i++) {
         const u = Math.floor(x / 225) * 225 + (i % 10 - 5) * 225
@@ -225,7 +227,7 @@ export class Vault {
           const r = 32 + 21 * Math.sin(t * 1.4 + seed * 8)
           a.put('wire', '#39645b', u, -84, v, r, 1, r)
         } else if (palette !== 2) {
-          a.put('rock', palette === 0 ? '#2f5131' : palette === 3 ? '#aecbd6' : '#c48541', u, -105, v, 170, 48 + seed * 13, 120, seed)
+          a.put('rock', palette === 0 ? '#295469' : palette === 3 ? '#aecbd6' : '#c48541', u, -105, v, 170, 48 + seed * 13, 120, seed)
         }
       }
     }
@@ -312,6 +314,12 @@ export class Vault {
               }
               continue
             }
+            if(!wall && palette===1){
+              p('ruinPillar','#ffffff',0,0,0,f.r/24,.72,f.r/24,f.x)
+              p('thicket','#fffbb7',0,8,0,f.r*1.12,21,f.r)
+              continue
+            }
+            if(wall && palette===2)p('chain','#ffffff',-24,31,0,1.41,1,1,Math.PI/2)
             if (wall) p('block', pal.rock, 0, 31, 0, 42, 62, 220)
             for (let i = 0; i < 7; i++) {
               const u = wall ? 0 : Math.sin(i * 2.4) * f.r * 0.55,
@@ -320,13 +328,14 @@ export class Vault {
                 h = wall ? 74 : 46 + Math.sin(i * 12) * 32
               p('cap', pal.rock, u, 0, v, radius, h, radius, i)
               p('cap', pal.rim, u, h, v, radius * 0.88, 8, radius * 0.88, i)
-              p('gem', i % 3 ? pal.leaf : c, u, h + 11, v, 8, 20, 8, i, 0.29)
+              p(palette===3?'iceCluster':palette===4?'ivoryCrest':palette===2?'emberCluster':'thicket', '#ffffff', u, h + 6, v, 13, 21, 13, i, .29)
             }
           } else if (f.kind === 'start') seal(f, f.r, c)
           else if (f.kind === 'tower') {
             const base = a.local(f.x, g(r), f.y)
             base('drum', pal.rock, 0, 42, 0, 88, 84, 88)
             base('drum', gold, 0, 82, 0, 91, 6, 91)
+            base('shock',pal.magic,0,66,0,89,235,89,t*.31,0,0,'fire')
             for (let j = 0; j < 8; j++)
               base(
                 'block',
@@ -371,6 +380,7 @@ export class Vault {
               grille('block', pal.rock, 0, 38, j * 23, 12, 82, 10)
               grille('spike', gold, 0, 80, j * 23, 7, 18, 7)
             }
+            grille('buckler',pal.rim,0,47,0,22,24,37,Math.PI/2)
             for (const h of [20, 65]) grille('block', gold, 0, h, 0, 14, 6, b.h)
           }
         }
@@ -385,7 +395,7 @@ export class Vault {
         const p = a.local(d.x, g(d), d.y)
         const tint = ranks[d.item.tier]!
         if (d.item.slot === 'scroll') parchment(a, d, g(d) - 28, t, 0.45)
-        else p('gem', tint, 0, 23 + 5 * Math.sin(t * 3), 0, 12, 17, 12, t, 0, 0, 'metal')
+        else loot(p,d.item,t,tint)
         p('drum', light, 0, 54, 0, 2, 108, 2, 0, 0, 0, 'pool')
         p('mist', tint, 0, 2, 0, 53, 1, 53, 0, 0, 0, 'aura')
       }
@@ -418,39 +428,34 @@ export class Vault {
         if (!this.visible(u) || ('online' in u && !u.online)) continue
         const p = a.local(u.x, g(u), u.y)
         if (!u.hp) {
-          p('gem', '#a3a5d5', 0, 24, 0, 15, 23, 15, t)
+          p('facets', '#cceaff', 0, 21 + Math.sin(t*2)*3, 0, 16, 19, 16, t*.47)
           continue
         }
         if(u.kind==='mirrorCrystal'){
-          p('gem','#96faff',0,54,0,26,52,26,t,0,0,'shine')
+          p('buckler','#ddfaff',0,54,0,29,46,34,t,0,0,'fire')
           p('wire','#e0fbff',0,54,0,37,48,37,t,0,1,'fire')
         }else if(u.kind==='rootWall'){
           for(let i=-3;i<=3;i++){
             p('spike','#6d412e',0,8,i*20,18,96-6*Math.abs(i),21,0,i*.1)
-            p('leaf','#62b961',0,47,i*20,10,21,12,i)
+            p('thicket','#c2ffbc',0,38,i*20,17,19,14,i)
           }
         }else if (u.expires) {
           if(u.kind==='spike'||u.kind==='solidRock'){
             p('rock','#805450',0,20,0,22,27,23)
-            p('gem',gold,0,50,0,13,21,13)
+            p('basalt','#ffffff',0,42,0,18,27,17,t*.09)
+            p('thicket','#b79463',0,9,0,24,17,21)
           }else if (u.kind === 'rockWall') {
-            for (let j = 0; j < 3; j++)
-              for (let i = -2; i <= 2; i++)
-                p('block', j === 2 ? '#bd8658' : '#875947', 0, 10 + j * 20, i * 28, 36, 19, 27, i * 0.03)
-          } else
-            for (let i = -2; i <= 2; i++)
-              p(
-                'gem',
-                i % 2 ? '#83eaff' : '#bceeff',
-                0,
-                23,
-                i * 28,
-                23,
-                49 + Math.cos(i) * 12,
-                20,
-                0,
-                i * 0.09,
-              )
+            for (let i=-2;i<=2;i++){
+              const h=44+Math.cos(i)*14
+              p('rock','#80504a',0,h*.47,i*28,21,h*.67,21,i)
+              p('basalt','#fff4cc',0,h,i*28,18,21,19,i)
+            }
+          } else {
+            for (let i=-2;i<=2;i++){
+              p('splinter','#ffffff',0,27,i*28,89,52+Math.cos(i)*12,91,0,i*.09,0,'fire')
+              p('iceCluster','#ffffff',0,4,i*28,25,18,22,i)
+            }
+          }
           continue
         }
         if(u.kind==='rootWall'||u.kind==='mirrorCrystal')continue
@@ -482,7 +487,7 @@ export class Vault {
         if (u.flags.guarding) {
           const shield = a.local(u.x, g(u), u.y, Math.PI / 2 - u.angle)
           shield('block', '#754329', 0, 40, 34, 58, 78, 9)
-          shield('block', gold, 0, 40, 40, 9, 78, 3)
+          shield('buckler','#ffddad',0,40,42,31,36,20)
           shield('gem', '#ffb533', 0, 42, 44, 12, 17, 6, 0, 0, 0, 'fire')
           circle(a, g, u, 44, '#ffcc63', u.angle - Math.PI / 2, Math.PI)
         }
@@ -564,7 +569,7 @@ export class Vault {
         a.coat = 'base'
         if (u === me) circle(a, g, u, u.r + 5, '#9bffe1')
         if (u.job) {
-          if (!s.party[u.id] && ['impact','field'].includes(u.job.a.form)) circle(a, g, u.job.target, u.job.a.r, '#ff593c')
+          if (!s.party[u.id] && u.job.a.spellId !== 'meteor' && ['impact','field'].includes(u.job.a.form)) circle(a, g, u.job.target, u.job.a.r, '#ff593c')
           if(!s.party[u.id]&&u.job.a.form==='ray')trace(a,g,u,along(u,u.angle,u.job.a.range),'#ff7658',4)
           if (u.job.a.form === 'dash')
             for (const sign of [-1, 1])
@@ -594,6 +599,7 @@ export class Vault {
           circle(a, g, u, u.r + 11, s.party[u.id] ? color : '#ff7443', -Math.PI / 2, tau * progress)
         }
         if (u.armor.length) {
+          p('shock',colors[u.armor.at(-1)?.element ?? 'S']!,0,14,0,33,100,33,-t,0,0,'shine')
           const tint = colors[u.armor.at(-1)?.element ?? 'S']!
           for (let j = 0; j < 8; j++) {
             const theta = t * 0.78 + (j * tau) / 8
@@ -630,7 +636,7 @@ export class Vault {
           }
         }
         spell(a, g, f, clock, t, bodies)
-        if (f.a.spellId === 'blackHole' || f.a.spellId === 'meteor' || f.a.spellId === 'ruinFlame') {
+        if (f.a.spellId === 'blackHole' || f.a.spellId === 'ruinFlame') {
           const hole = f.a.spellId === 'blackHole'
           this.pipeline.add(
             hole ? 'blackHole' : 'explosion',
@@ -737,6 +743,14 @@ export class Vault {
     this.bursts = this.bursts.filter((b) => b.end > t * 1000)
     for (const b of this.bursts) scatter(a, g, b, b.element, clamp(1 - (b.end - t * 1000) / 470))
     this.snow.update(t, weather?.kind === 'snow', x, centerHeight, z, this.extent, w / h, d)
+    if(weather){
+      for(let i=0;i<22;i++){
+        const phase=(t*(rain?1.65:.48)+i*.618)%1
+        const q={x:x+Math.sin(i*11)*this.extent*.82,y:z+Math.cos(i*16)*this.extent*.52}
+        const radius=(rain?11:6)*Math.sin(phase*Math.PI)
+        if(radius>.1) a.put(rain?'wire':'spark',rain?'#9adbff':'#ecfaff',q.x,g(q)+3+(rain?0:78*(1-phase)),q.y,radius,rain?24:radius,radius,i,0,0,'shine')
+      }
+    }
     if (weather?.kind !== 'snow') {
       // Weather gems are unlit, opaque and never cast shadows.
       this.view.setFromProjectionMatrix(this.projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))

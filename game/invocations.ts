@@ -16,23 +16,15 @@ export function aura(p: Place, u: Body, t: number) {
   }
   if (u.flags.reflect || u.flags.earthBlessing || u.flags.thorns || u.flags.avatarBuff || u.flags.phoenix || u.flags.link) {
     const c = u.flags.reflect ? '#92edff' : u.flags.phoenix ? '#ff7644' : u.flags.link ? '#73ffbd' : gold
-    p('wire', c, 0, 36, 0, r, r, r, t, 0, 0.52, 'fire')
-    for (let i = 0; i < 8; i++) {
-      const a = (i * tau) / 8 + t
-      p(
-        'gem',
-        c,
-        Math.sin(a) * r,
-        36 + Math.cos(a) * 19,
-        Math.cos(a) * r,
-        4,
-        u.flags.thorns ? 14 : 7,
-        5,
-        a,
-        0,
-        0.85,
-        'fire',
-      )
+    if(u.flags.phoenix)p('phoenix','#ffffff',0,74+6*Math.sin(t*4),0,.64,.64,.64,t,0,.21,'fire')
+    if(u.flags.link)p('bloom','#ffffff',0,6,0,26,15,26,t,0,0,'fire')
+    const count=u.flags.avatarBuff?7:5
+    const spectrum=['#f49654','#ff5027','#89fcff','#4eff80','#af81ff','#328aff','#ffe94c']
+    for(let i=0;i<count;i++){
+      const a=t+i*tau/count
+      const shape=u.flags.avatarBuff?'spark':u.flags.earthBlessing?'basalt':u.flags.thorns?'petal':u.flags.reflect?'buckler':'ribbon'
+      const tint=u.flags.avatarBuff?spectrum[i]!:u.flags.earthBlessing||u.flags.reflect||u.flags.thorns?'#ffffff':c
+      p(shape,tint,Math.sin(a)*r,36+Math.cos(a)*16,Math.cos(a)*r,9,shape==='ribbon'?26:12,8,a,0,.47,'fire')
     }
   }
   if (u.flags.stagger)
@@ -71,11 +63,15 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
       const b = (i * tau) / 12 - age * tau
       p('gem', gold, Math.sin(b) * r, 11, Math.cos(b) * r, 3, 4, 11, b, 0, 0, 'fire')
     }
-    for (const side of [-1, 1])
-      p('spike', '#ac8aff', 0, 48 + side * 14, 0, 19, 28, 19, 0, side === 1 ? Math.PI : 0, 0, 'shine')
+    p('hourglass',name==='rewind'?'#93ffff':'#fff3ea',0,67,0,fade,fade,fade,t,age*Math.PI,0,'fire')
+    p('shock','#ccafff',0,67,0,38*fade,165,38*fade,-a,0,.52,'fire')
   } else if (name === 'tornado') {
-    for (let i = 0; i < 54; i++) {
-      const v = i / 54,
+    for(let i=0;i<5;i++){
+      const b=i*tau/5-a
+      p('ribbon',colors[f.imbue?.[i%f.imbue.length]??'']??'#c4acff',0,7,0,r*.75,158*fade,83,b,.3,.28,'fire')
+    }
+    for (let i = 0; i < 36; i++) {
+      const v = i / 36,
         b = v * tau * 3.35 - a * 1.9,
         w = r * (0.13 + 0.74 * v) * fade
       const c = colors[f.imbue?.[i % f.imbue.length] ?? ''] ?? '#bcb4ff'
@@ -104,7 +100,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         h = (0.55 + 0.08 * Math.sin(i + a)) * r * fade
       p('gem', '#1985de', x, h * 0.48, 0, 36, h * 0.65, 44, 0, 0, -0.24, 'shine')
       p('rock', '#9affff', x, h, 17, 28, 20, 34, t + i, 0, 0, 'shine')
-      p('flame', light, x, h - 12, 49, 10, 29, 9, 0, 0, 2.3, 'shine')
+      p('curl','#ffffff',x,7,-12,99,h*1.26,102,1.57,0,.33,'fire')
     }
   } else if (name === 'boilingSpring' || name === 'geyser') {
     for (let i = 0; i < 16; i++) {
@@ -133,6 +129,8 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
   } else if (['lavaRift', 'lavaPool', 'fireTrail', 'iceFloor', 'thorns', 'puddle', 'poisonFog', 'torrent'].includes(name)) {
     const water = ['iceFloor', 'puddle', 'torrent'].includes(name)
     const c = water ? '#49c8ff' : name === 'poisonFog' ? '#bcef69' : name === 'thorns' ? '#56b672' : '#ff792f'
+    if(name==='lavaRift'||name==='lavaPool')p('crater','#ffffff',0,7,0,r/92,.75*fade,r/92,0)
+    if(name==='iceFloor')p('iceCluster','#e2ffff',0,7,0,r*.33,21*fade,r*.33)
     p('disc', c, 0, 6, 0, r, 1, r, 0, 0, 0, 'pool')
     for (let i = 0; i < 11; i++) {
       const b = i * 2.4,
@@ -171,25 +169,11 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
         )
     }
   } else if (name === 'phoenixRush') {
-    for (const side of [-1, 1])
-      for (let i = 0; i < 6; i++)
-        p(
-          'gem',
-          i % 2 ? gold : '#ff5022',
-          side * (9 + i * 8),
-          35 + Math.sin(a * 3) * i * 4,
-          -i * 6,
-          9,
-          8,
-          41 - i * 3,
-          side * -0.62,
-          0,
-          0.25,
-          'fire',
-        )
-    p('flame', light, 0, 37, 0, 12, 45, 10, 0, 0, 1.57, 'fire')
+    p('phoenix','#ffffff',0,37,0,1.58,1.4+.55*Math.sin(t*17),1.46,0,.15*Math.sin(a),0,'fire')
+    for(const side of [-1,1])p('flare','#ffffff',side*14,31,-14,52,90,34,0,side*.32,-1.56,'fire')
     return true
   } else if (name === 'iceBoomerang') {
+    p('glacial','#ffffff',0,26,0,28,25,17,t*9,0,1.57,'fire')
     for (let j = 0; j < 3; j++)
       for (let i = 0; i < 6; i++) {
         const b = (j * tau) / 3 + a * 4 + i * 0.24
@@ -210,6 +194,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
       }
     return true
   } else if (name === 'thunderSpear') {
+    p('arcBolt','#ffffff',0,25,-19,16,51,14,0,t,1.57,'fire')
     p('gem', light, 0, 32, 0, 9, 9, 88, 0, 0, 0, 'fire')
     for (let i = 0; i < 6; i++)
       p(
@@ -228,22 +213,15 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
       )
     return true
   } else if (['thunderPrison', 'skyBolt', 'lightning', 'thunderStep'].includes(name)) {
-    for (let i = 0; i < 6; i++)
-      p(
-        'bolt',
-        i % 2 ? '#c089ff' : light,
-        Math.sin(i * 1.047) * r * 0.8,
-        80 * fade,
-        Math.cos(i * 1.047) * r * 0.8,
-        9,
-        45 * fade,
-        7,
-        i,
-        0,
-        0,
-        'shine',
-      )
+    const prison=name==='thunderPrison'
+    if(prison)for(const y of [6,122])p('shock','#ffffff',0,y*fade,0,r*.8,180*fade,r*.8,t,0,0,'fire')
+    for(let i=0;i<6;i++){
+      const b=i*tau/6
+      p('arcBolt',prison?'#fff48a':'#d2b5ff',Math.sin(b)*r*.8,65*fade,Math.cos(b)*r*.8,17,61*fade,13,b,0,0,'fire')
+    }
   } else if (name === 'crystalBlast' || name === 'frostNova' || name === 'pop' || name === 'quake') {
+    if(name==='quake')p('crater','#ffffff',0,3,0,r/99,fade,r/99)
+    else if(name!=='pop')p('iceCluster','#ffffff',0,5,0,r*.48,84*fade,r*.48)
     for (let i = 0; i < 14; i++) {
       const b = (i * tau) / 14,
         w = r * Math.sqrt(age)
@@ -262,6 +240,7 @@ export function invocation(p: Place, f: Effect, t: number, age: number) {
       )
     }
   } else if (name === 'cleansingRain') {
+    p('bloom','#ffffff',0,5,0,38*fade,25*fade,38*fade,t*.6,0,0,'fire')
     for (let i = 0; i < 18; i++)
       p(
         'drop',

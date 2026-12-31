@@ -382,13 +382,21 @@ function encounter(s: RoomState) {
   if (boss && s.level === 2) s.mode = 'win'
 }
 const trainingModels = [...Object.keys(stats).filter((k) => k !== 'boss'), ...floors.flatMap((f) => f.bosses)]
-export function prepareTraining(s: RoomState) {
+const artPreviews = [
+  ['mushroom', 'hornKing', 'thornCub'],
+  ['eel', 'deepDevourer', 'mirrorMage'],
+  ['magmaCrab', 'tideWarden', 'guard'],
+  ['frostMoth', 'mirrorTwins', 'tideSpirit'],
+  ['sunKnight', 'solarFurnace', 'starPriest'],
+]
+export function prepareTraining(s: RoomState, preview = -1) {
+  const models = artPreviews[preview]
   s.training = {
-    region: Math.floor(randomStream(s, 0, 533)() * regionCount),
+    region: models ? preview : Math.floor(randomStream(s, 0, 533)() * regionCount),
     targets: Array.from({ length: 3 }, (_, i) => ({
       id: '',
       ready: 0,
-      model: (s.seed + i * 3) % trainingModels.length,
+      model: models ? trainingModels.indexOf(models[i]!) : (s.seed + i * 3) % trainingModels.length,
     })),
   }
   stage(s)

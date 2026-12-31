@@ -1,3 +1,5 @@
+import { contact } from './impactArt'
+import { descent, impact } from './meteor'
 import {invocation} from './invocations'
 import { braidedRay, lava, wave, spiral, fountain } from './comboVisuals'
 import { lightning } from './lightning'
@@ -21,15 +23,23 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
     art.spellId === 'frostLance' ? light : (colors[[...(f.code ?? '')].find((x) => x !== key) ?? ''] ?? light)
   const p = a.local(f.x, g(f), f.y),
     age = (clock - f.born) / Math.max(1, art.life)
-  if(art.spellId==='meteor'&&clock<f.born-700)return
+  if (art.spellId === 'meteor') {
+    const remaining = f.born - clock
+    if (remaining > 700 || age >= 1) return
+    if (remaining > 0) return descent(p, remaining)
+    return impact(p, r, age)
+  }
   if (clock < f.born) {
-    if (art.spellId === 'meteor'||art.spellId==='celestialFall') {
-      const h = 32 + 365 * Math.max(0, -age)
-      if(art.spellId==='celestialFall')p('rock','#fff296',0,h,0,97,106,97,t,t*3,0,'magma')
-      p('rock', '#ffffff', 0, h, 0, 41, 44, 41, t, t * 3, 0, 'magma')
-      for (let i = 0; i < 5; i++)
-        p('halo', '#ffac52', Math.sin(i) * 24, h + 59, Math.cos(i) * 24, 44, 114 + 18 * Math.sin(t * 15 + i), 1, 0, .1 * Math.sin(t * 7 + i), -.55, 'plume')
+    if (art.spellId === 'celestialFall') {
+      const fall = Math.min(1,(f.born-clock)/1000)
+      const h = 101 + 485*fall*(2-fall)
+      p('meteor','#fff0de',0,h,0,96,101,96,t,t*3,0,'fire')
+      p('shock','#fff5db',0,h,0,139,260,139,t*4,.4,.44,'fire')
+      for(let i=0;i<6;i++)p('flare','#ffffff',Math.sin(i*1.047)*59,h+36,Math.cos(i*1.047)*59,119,197+i*9,132,i,0,.17,'fire')
     }
+    // Delayed player spells have no automatic ground effect before contact.
+    // Keep enemy danger indicators separate from the spell's own visuals.
+    if (!f.enemy) return
     circle(a, g, f, r, c)
     circle(a, g, f, r * Math.min(1, (f.born - clock) / Math.max(1, art.delay)), light)
     p('disc', '#ff4625', 0, 2, 0, r, 1, r, 0, 0, 0, 'pool')
@@ -41,7 +51,7 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
       const u = f.lines[i - 1]!,
         v = f.lines[i]!
       const spark=a.local(v.x,g(v)+39,v.y,t*4)
-      spark('rock',light,0,0,0,6,11,6,t,t,0)
+      spark('spark',light,0,0,0,16,21,13,t,t,0,'fire')
       if (art.spellId === 'lifeFlame' || art.spellId === 'freezingStream') {
         braidedRay(a, g, u, v, art.spellId === 'lifeFlame', t)
         continue
@@ -65,7 +75,7 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
         a.put('mist', c, q.x, g(q) + 3, q.y, 42, 1, 42, 0, 0, 0, 'aura')
         if (j % 3 === 0) {
           const vfx = a.local(q.x, g(q) + 26, q.y, Math.PI / 2 - dir(u, v))
-          vfx('band', accent, 0, 0, 0, 12 + Math.sin(t * 9 + j) * 3, 22, 12, 0, 0, 1.57, 'fire')
+          vfx('shock', accent, 0, 0, 0, 12 + Math.sin(t * 9 + j) * 3, 22, 12, 0, 0, 1.57, 'fire')
         }
         prev = q
       }
@@ -83,20 +93,22 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
           const theta = i * 2.4
           const spread = (20 + i * 3) * Math.sqrt(u)
           const w = (1 - u) * 5
-          flash(molten ? 'halo' : 'prism', molten ? '#ffb147' : '#acffff',
+          flash(molten ? 'flare' : 'splinter', molten ? '#ffb147' : '#acffff',
             Math.cos(theta) * spread, Math.sin(theta) * spread - 15 * u * u, u * (i * 8 - 20),
-            w, w * 3, w, 0, theta, .8, molten ? 'plume' : 'fire')
+            w*3, w * 3, w*3, 0, theta, .8, 'fire')
         }
       }
     }
     const shell = a.local(f.x, g(f) + 26, f.y, Math.PI / 2 - angle)
+    for(const sign of [-1,1])
+      shell('ribbon',sign===1?c:accent,sign*r*.58,0,-r*.35,r*1.65,r*3.6,r*1.6,0,.28*sign,-1.57,'fire')
     if (art.spellId === 'lavaBolt') {
       lava(shell, f.travel, t, r)
       return
     }
     if (art.spellId === 'iceRockBolt') shell('rock', '#455372', 0, 0, 0, r, r, r * 1.3, t, t * 4)
     if (art.spellId === 'frostLance') {
-      shell('gem', '#38bfff', 0, 0, 0, 9, 9, 68, 0, 0, 0, 'fire')
+      shell('splinter','#ffffff',0,0,0,46,68,48,0,0,Math.PI/2,'fire')
       for (const sign of [-1, 1]) {
         shell('gem', '#9cffff', sign * 9, 0, 9, 5, 6, 26, -sign * .39, 0, 0, 'fire')
         shell('gem', '#87eaff', sign * 12, 0, -42, 1, 1, 28, 0, 0, 0, 'fire')
@@ -146,6 +158,7 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
         circle(a, g, f, d + 3, light, angle - half, half * 2)
       }
   } else if (r > 0) {
+    contact(p,art.spellId,r,age,t)
     circle(a, g, f, r, c)
     if (art.spellId === 'blackHole') return infall(p, r, age)
     p('disc', c, 0, 3.3, 0, r, 1, r, 0, 0, 0, 'pool')
@@ -168,6 +181,7 @@ export function spell(a: Studio, g: Ground, f: Effect, clock: number, t: number,
           if (Math.abs(u - v) < .06) glow(a.local(q.x, g(q), q.y), c, 0, 20, 0, 33)
           last = q
         }
+        if (heal) a.local(target.x,g(target),target.y)('bloom','#ffffff',0,5,0,24,23,24,t,0,0,'fire')
         if (!heal) wave(a.local(target.x, g(target), target.y), 41, u, 8)
         glow(a.local(target.x, g(target), target.y), c, 0, 10 + 50 * u, 0, 64 * (1 - u))
       }
@@ -202,7 +216,7 @@ export function parchment(a: Studio, q: Pt, y: number, t: number, progress: numb
     for (const j of [-1, 1]) p('gem', '#ffcb69', k * w, j * 16, -j * 12, 4, 5, 4)
   }
   for (let j = -1; j <= 1; j++) p('block', '#923737', 0, j * 5 + 2, 2 - j * 4, w * 1.35, 1.7, 1, 0, 0, -0.64)
-  p('gem', '#ff6054', 0, 2, 5, 5, 8, 3, 0, 0, -0.64, 'fire')
+  p('spark','#ffab71',0,2,5,9,9,7,0,0,-.64,'fire')
 }
 export function release(a: Studio, g: Ground, v: Pulse, k: number, visible: (q: Pt) => boolean = () => true) {
   if (['halve', 'balance', 'annihilate'].includes(v.form)) return scrollRelease(a, g, v, k, visible)
@@ -222,7 +236,9 @@ export function release(a: Studio, g: Ground, v: Pulse, k: number, visible: (q: 
   for (const q of warp ? [v.from, v] : [v]) {
     const p = a.local(q.x, g(q), q.y)
     const radius = (v.r || 66) * (1 - fade ** 3)
-    p('band', c, 0, 5, 0, radius, 64 * fade, radius, 0, 0, 0, 'fire')
+    if(radius>.1)p('shock', c, 0, 5, 0, radius, 64 * fade, radius, k, 0, 0, 'fire')
+    if(key==='L')p('bloom','#ffffff',0,4,0,33*fade,36*fade,33*fade,k*2,0,0,'fire')
+    if(warp || v.form==='haste')for(let i=0;i<3;i++)p('ribbon',c,0,7,0,42*fade,89*fade,42*fade,i*tau/3+k*5,0,.5,'fire')
     glow(p, c, 0, 30, 0, 89 * fade)
     for (let i = 0; i < 16; i++) {
       const theta = (i * tau) / 16 + (warp ? k * 3 : k)
@@ -257,7 +273,15 @@ export function release(a: Studio, g: Ground, v: Pulse, k: number, visible: (q: 
 function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: string) {
   const { spellId: name, r } = f.a,
     p = a.local(f.x, g(f), f.y)
-  if (name === 'gravityWell') {
+  const size = Math.min(1,k*9,(1-k)*5)
+  if(name==='celestialFall'||name==='aftershock'){
+    const scale=r/100
+    p('crater','#ffffff',0,2,0,scale,2*size,scale,k*.02)
+    for(let i=0;i<8;i++){
+      const a=i*tau/8, d=r*Math.sqrt(k)*.75
+      p('flare','#ffffff',Math.sin(a)*d,4,Math.cos(a)*d,63*size,128*size,63*size,a,0,.68,'fire')
+    }
+  }else if(name==='gravityWell') {
     // Each stone lifts on its own, accelerates inward, then drops into the well.
     const elapsed = k * f.a.life / 1000
     spiral(p, r, elapsed, Math.min(1, k * 12, (1 - k) * 10))
@@ -269,7 +293,7 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
       const h = 6 + (36 + 27 * Math.cos(i)) * Math.sin(u * Math.PI)
       const size = (7 + i % 6) * Math.sin(Math.PI * u) ** .5
       const x = Math.sin(theta) * d, z = Math.cos(theta) * d
-      p('rock', i % 4 ? '#684450' : '#de8849', x, h, z, size, size * 1.4, size, theta, u * 3)
+      p('basalt', i % 4 ? '#cca7db' : '#ffcd80', x, h, z, size, size * 1.4, size, theta, u * 3)
       p('mist', '#160f21', x, 4, z, size * 2, 1, size * 2, 0, 0, 0, 'shade')
     }
     glow(p, c, 0, 14, 0, 49 + 24 * Math.sin(elapsed * 7))
@@ -280,19 +304,9 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
       const u = (i * 0.618 + t * 0.56) % 1,
         q = along(f, i * 1.93, r * (0.4 + u * 0.44))
       const size = (48 + 38 * u) * Math.sin(u * Math.PI)
-      a.put('halo', u < .3 ? '#ffc098' : '#dffaff', q.x + u * 22, g(q) + u * 70, q.y, size, size * 1.2, 1, 0, i + u * 1.5, -.94, 'steam')
+      a.put('rock',u<.3?'#ffc098':'#dffaff',q.x+u*22,g(q)+u*70,q.y,size*.66,size*.51,size*.57,i,u,0,'pool')
     }
-  } else if (name === 'meteor' || name === 'ruinFlame') {
-    if (name === 'meteor') {
-      const rise = Math.sin(Math.PI * Math.sqrt(k))
-      for (let i = 0; i < 10; i++) {
-        const theta = i * tau / 10 + .12 * Math.sin(i * 4)
-        const x = Math.sin(theta), z = Math.cos(theta), d = r * .46
-        const h = (26 + 12 * Math.sin(i * 7)) * rise
-        p('gem', '#ff9227', x * d, 6, z * d, 5 * rise, 2, d, theta, 0, 0, 'fire')
-        p('rock', '#54303b', x * d, h * .56, z * d, h * .43, h, h * .46, theta, 0, .75)
-      }
-    }
+  } else if (name === 'ruinFlame') {
     glow(p, '#ff7632', 0, 21, 0, 195 * (1 - k) ** 2)
     for (let i = 0; i < 15; i++) {
       const q = along(f, i * 2.4, r * Math.sqrt(k))
@@ -319,7 +333,12 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
       p('mist', spring ? '#85ffcb' : '#7ceaff', 0, 5 + i * 3, 0, radius, 1, radius, i * 2, 0, 0, 'foam')
     }
     if (name === 'tidalSurge') wave(p, r * .94, k * 5 % 1, 24)
+    if(!spring)for(let i=0;i<6;i++){
+      const b=i*tau/6+t
+      p('curl','#ffffff',Math.sin(b)*r*.56,7,Math.cos(b)*r*.56,51,64*size,47,b,0,.68,'fire')
+    }
     if (spring) {
+      p('bloom','#ffffff',0,4,0,45*size,44*size,45*size,t,0,0,'fire')
       fountain(p, r, k)
       for (let i = 0; i < 36; i++) {
         const u = (k * 1.45 + (i % 6) / 6) % 1
@@ -339,10 +358,9 @@ function signature(a: Studio, g: Ground, f: Effect, t: number, k: number, c: str
       const h = (28 + 13 * Math.sin(t * 11 + i * 9)) * (burst ? 1 - k : Math.min(1, (1 - k) * 9))
       if (!burst) {
         const turn = Math.PI / 2 - theta
-        a.put('flame', i % 2 ? '#ff5522' : '#ff902b', q.x, g(q) + h * .45, q.y,
-          13, h * .94, 8, turn, -.95, 0, 'fire')
+        a.put('flare','#ffffff',q.x,g(q)+3,q.y,48,h*1.76,48,turn,-.64,0,'fire')
       }
-      a.put('halo', '#ffad54', q.x, g(q) + h * .65, q.y, 33, h * 1.65, 1, 0, .25 * Math.sin(theta), -.76, 'plume')
+      a.put('halo','#ffad54',q.x,g(q)+h*.65,q.y,33,h*1.65,1,0,.25*Math.sin(theta),-.76,'aura')
     }
   } else if (name === 'lifeBarrier') {
     const fade = Math.min(1, k * 12, (1 - k) * 12)

@@ -40,10 +40,11 @@ export const regions = [
   },
 ]
 type Region = (typeof regions)[number]
-export function terrace(b: Deck, bridges: Deck[], pal: Region, lobby = false) {
+export function terrace(b: Deck, bridges: Deck[], pal: Region, lobby = false, roomSeed = 0) {
   const a = new Studio(),
     put = a.local(b.x, b.base, b.y)
   let seed = (b.x * 71 + b.y * 13) | 0
+  if (!lobby) seed ^= Math.imul(roomSeed, 0x9e3779b1)
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   if (!lobby) floor(put, b, regions.indexOf(pal), rand)
   else {
@@ -81,12 +82,15 @@ export function terrace(b: Deck, bridges: Deck[], pal: Region, lobby = false) {
     const wall = a.local(b.x, b.base, b.y, angle)
     const n = Math.ceil(len / 87),
       step = len / n
+    let nextLandmark = 0
     for (let i = 0; i < n; i++) {
       const x = (i + 0.5) * step - len / 2,
         p = at(x, edge)
       if (bridges.some((k) => inside(p, k, -step / 2))) continue
       if (!lobby) {
-        boundary(wall, regions.indexOf(pal), side, x, edge, step, i, rand)
+        const landmark = side === 2 && i >= nextLandmark
+        if (landmark) nextLandmark = i + Math.ceil((150 + rand() * 140) / step)
+        boundary(wall, regions.indexOf(pal), side, x, edge, step, i, rand, landmark)
         continue
       }
       const depth = 100 + rand() * 240
@@ -143,7 +147,7 @@ export function bridge(b: Deck, pal: Region) {
     const z = (i + 0.5) * step - run / 2
     put(
       'block',
-      i % 3 ? pal.floor[0]! : pal.floor[2]!,
+      pal === regions[1] ? (i%2?'#947055':'#aa795b') : pal.floor[(i*7+Math.abs(Math.floor(b.x)))%4]!,
       0,
       z * slope - 9 / Math.cos(pitch),
       z,
@@ -155,7 +159,7 @@ export function bridge(b: Deck, pal: Region) {
       pitch,
     )
     for (const k of [-1, 1]) {
-      put('block', gold, k * (wide / 2 - 14), z * slope, z, 4, 2, length / n - 1, 0, 0, pitch)
+      put('block', pal.rim, k * (wide / 2 - 14), z * slope, z, 4, 2, length / n - 1, 0, 0, pitch)
       if (i % 3 === 0 || i === n - 1) {
         put('block', pal.rock, k * (wide / 2 + 6), z * slope - 11, z, 19, 82, 22)
         put('cap', gold, k * (wide / 2 + 6), z * slope + 24, z, 14, 9, 14)
@@ -172,7 +176,8 @@ export function bridge(b: Deck, pal: Region) {
       put('block', pal.rock, x, y + 26, z, 31, 79, 37)
       put('cap', pal.rim, x, y + 63, z, 24, 17, 24)
       put('drum', gold, x, y + 82, z, 19, 6, 19)
-      put('gem', ivory, x, y + 101, z, 9, 21, 9, 0, 0, 0, 'fire')
+      const finial = pal === regions[1] ? 'lotus' : pal === regions[2] ? 'emberCluster' : pal === regions[3] ? 'iceCluster' : pal === regions[4] ? 'ivoryCrest' : 'thicket'
+      put(finial, '#ffffff', x, y + 91, z, 15, 19, 15, turn, 0, 0, 'fire')
     }
   }
   a.flush()

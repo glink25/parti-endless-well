@@ -1,3 +1,4 @@
+import { ornament } from './regalia'
 import {type Gesture} from './gesture'
 import {creature} from './creatures'
 import type { Item } from './shared'
@@ -55,6 +56,8 @@ export function actor(
   if (kind === 'frostMoth') {
     const h = 42 + 5 * Math.sin(t * 6) + cast * 10
     const flap = .45 + Math.sin(t * 14) * (.65 - .5 * cast)
+    p('glacial','#ffffff',0,h+6,9,10,13,10,0,0,.48)
+    p('iceCluster','#d6eaff',0,h,-9,8,11,8,0,0,-1.57)
     for (const side of [-1, 1]) {
       for (const back of [0, 1]) {
         const span = back ? 15 : 24
@@ -72,6 +75,7 @@ export function actor(
   }
   if (kind === 'magmaCrab') {
     const h = 18 + bob + cast * 6
+    p('carapace','#ffffff',0,h+16,-6,.82,.84,.86)
     p('rock', '#441f32', 0, h, 0, 24, 16, 19)
     p('rock', '#ff6922', 0, h + 7, 0, 21, 11 + cast * 6, 17, 0, 0, 0, 'fire')
     for (const side of [-1, 1]) {
@@ -85,6 +89,8 @@ export function actor(
   }
   if (kind === 'tideSpirit') {
     const h = 42 + 6 * Math.sin(t * 4) + cast * 9
+    for(const side of [-1,1])p('curl','#ffffff',side*14,h-19,-5,44,56,48,side*1.5+t,side*.33,0,'fire')
+    p('buckler','#d3ffff',0,h+9,22,8,10,6)
     for (let j = 0; j < 7; j++) {
       const theta = j * tau / 7 + t
       p('drop', '#4fbcbf', Math.sin(theta) * 14, h - 15, Math.cos(theta) * 14, 4, 19 + 6 * Math.sin(t * 5 + j), 4, theta, .36)
@@ -111,6 +117,8 @@ export function actor(
     return
   }
   if (kind === 'burrower') {
+    p('talons','#ffffff',0,bob,4,1)
+    p('gem',gold,0,35+bob,20,10,7,7,0,0,0,'metal')
     for (let j = 0; j < 4; j++) {
       const z = 16 - j * 14
       p('rock', j % 2 ? '#562e44' : '#ba683b', 0, 18 + bob, z, 22 - j, 19, 17)
@@ -124,6 +132,8 @@ export function actor(
     return
   }
   if (kind === 'towerMage') {
+    p('tiara','#ffffff',0,78+bob,0,1.08)
+    p('facets','#ffffff',0,43,-13,31,26,16)
     for (let j = 0; j < 5; j++) {
       const angle = (j * tau) / 5 + t
       p(
@@ -143,6 +153,7 @@ export function actor(
     }
   }
   if (hound) {
+    p('ravager','#ffffff',0,21+bob,-4,1)
     for (let i = 0; i < 5; i++)
       p(
         'gem',
@@ -188,15 +199,24 @@ export function actor(
   const lift = bow ? 9 + Math.sin(t * 4) * 4 : 0
   const body = a.local(x, y + ((bob + lift) * r) / 24, z, turn, r / 24)
   if (hero || bow) {
+    if(kind==='archer'){
+      body('facets','#ffffff',0,35,-13,25,22,15)
+      body('arcBolt','#ffffff',18,40+cast*6,31,8,14,8,0,0,1.45,'fire')
+    }
     for (const k of [-1, 1])
       p('block', ink, k * 7, 7 + Math.max(0, step * k * 5) + lift, step * k * 8, 10, 13, 14)
-    body('robe', trim, 0, 9, 0, 22, 29, 19)
-    body('robe', cloth, 0, 12, 0, 22, 29, 19)
+    const wizard = kind === 'mage'
+    if (wizard) {
+      body('mantle', cloth, 0, 12, 0, 1)
+    } else {
+      body('robe', trim, 0, 9, 0, 22, 29, 19)
+      body('robe', cloth, 0, 12, 0, 22, 29, 19)
+    }
     body('drum', ink, 0, 26, 0, 15, 6, 14)
-    body('gem', gold, 0, 26, 15, 5, 6, 3)
+    body('gem', wizard ? trim : gold, 0, 26, wizard ? 16 : 15, 5, 6, 3)
     body(
       'robe',
-      wind?'#39c7a4':dark?'#6936a2':hero ? (robe?.itemId.includes('frostStep') ? '#8ed9f6' : robe ? '#882e49' : '#254365') : '#422654',
+      wind?'#39c7a4':dark?'#6936a2':hero ? (robe?.mods.iceBurial ? '#8ed9f6' : robe ? '#882e49' : '#254365') : '#422654',
       0,
       33,
       0,
@@ -212,17 +232,29 @@ export function actor(
       body('gem', eye, k * 6, 51, 21, 2.3, 4, 2, 0, 0, 0, 'fire')
       body('cap', cloth, k * 18, 24 + cast * 7, 5+extension*.45, 8, 16, 9+extension*.5, 0, k * 0.22, cast * 0.7)
       body('rock', ink, k * 20, 26 + cast * (dark?20:10), 12 + cast * 7+extension, 6, 7, 6)
-      body('spike', gold, k * 14, 63, -3, 5, hero ? 15 : 33, 6, 0, -k * 0.55, -0.4)
+      if (!wizard) body('spike', gold, k * 14, 63, -3, 5, hero ? 15 : 33, 6, 0, -k * 0.55, -0.4)
     }
     if (hero) {
       body('band', trim, 0, 47, -1, 18.8, 18, 19)
-      body('gem', gold, 0, 66, -7, 6, 5, 8)
-      body('gem', spell, 0, 69, -7, 3, 3, 4, 0, 0, 0, 'fire')
+      if (wizard) {
+        body('crookedHat', cloth, 0, 62, -2, 1)
+        if(robe){
+          const motif=ornament(robe)
+          body(motif,'#ffffff',12,72,-2,10,12,8,.35,-.51)
+          body(motif,'#ffffff',0,36,-12,24,14,12,Math.PI)
+        }
+        body('drum', wind ? '#37dbc6' : '#8044b8', 0, 69, -2, 18.9, 5, 18.9)
+        body('gem', trim, 0, 69, 17, 5, 6, 3)
+        body('gem', spell, 0, 69, 19, 3, 4, 2, 0, 0, 0, 'fire')
+      } else {
+        body('gem', gold, 0, 66, -7, 6, 5, 8)
+        body('gem', spell, 0, 69, -7, 3, 3, 4, 0, 0, 0, 'fire')
+      }
       for (const k of [-1, 1]) {
         body('block', trim, k * 7, 58, -14, 3, 12, 3, 0, -k * 0.48, -0.5)
         body('gem', trim, k * 15, 44, 14, 3, 7, 3)
         if (robe) body('cap', trim, k * 19, 34, 4, 10, 8, 11, 0, -k * 0.25)
-        if (staff)
+        if (staff && !wizard)
           body(
             'spike',
             ranks[staff.tier]!,
@@ -236,8 +268,11 @@ export function actor(
             -k * 0.38,
           )
       }
-      body('gem', spell, 0, 64, -12, 4, 6, 4, 0, 0, 0, 'fire')
-      if (ring) {
+      if (!wizard) body('gem', spell, 0, 64, -12, 4, 6, 4, 0, 0, 0, 'fire')
+      if (ring && wizard) {
+        body(ornament(ring),'#ffffff',-20,34+cast*10,15+cast*7,5,5,5,0,0,.45)
+        body('signet', ranks[ring.tier]!, -20, 27 + cast * 10, 12 + cast * 7, 1, 1, 1, 0, 0, 0, 'metal')
+      } else if (ring) {
         body('band', ranks[ring.tier]!, -20, 27 + cast * 10, 12 + cast * 7, 8, 25, 8, 0, 0, 1.1, 'fire')
         body('gem', light, -20, 33 + cast * 10, 16 + cast * 7, 3, 4, 3)
       }
@@ -247,14 +282,17 @@ export function actor(
       }
       if(dark){
         body('disc','#261439',0,64,0,33,2,31)
-        body('spike',cloth,0,63,0,20,40,18,0,-.24)
+        body('crookedHat','#55316e',0,65,-1,1.09,1.24,1.06)
+        body('facets','#f3b2ff',0,44,-14,31,27,20)
+        body('mantle','#55205d',0,14,-4,1.22,.91,1.34)
+        body('gem','#ddd3ff',0,36,21,6,15,5,0,0,-.28)
         body('gem',trim,0,27,-17,5,10,3)
       }
-      body('band', dark?'#a075db':'#ff743c', 0, 41, 0, 20, 74, 20)
+      body('band', dark?'#a075db':wind?'#56eaca':'#8653d5', 0, 41, 0, 20, 74, 20)
       for (let i = 0; i < 5; i++)
         body(
           'block',
-          dark?'#672f98':i === 4 ? gold : '#f75733',
+          dark ? '#672f98' : i === 4 ? trim : wind ? '#39c7a4' : '#672f98',
           -8 + Math.sin(i * 0.82 + t * 5) * i,
           41 - i * (5 - walk * 3),
           -18 - i * 6,
@@ -265,12 +303,12 @@ export function actor(
           0.12,
           -0.53 + walk * 0.4,
         )
-      body('gem', gold, 0, 64, 12, 5, 8, 4)
+      if (!wizard) body('gem', gold, 0, 64, 12, 5, 8, 4)
       const v = cast * (dark?21:11),
         q = 14 + cast * 8+extension
       body(
         'drum',
-        staff?.itemId.includes('ashWood') ? ivory : staff?.itemId.includes('livingRoot') ? '#386952' : '#79402a',
+        staff?.mods.iceBurial ? ivory : staff?.mods.vitality ? '#386952' : '#79402a',
         21,
         34 + v,
         q,
@@ -278,22 +316,27 @@ export function actor(
         60,
         2.5,
       )
-      body('drum', gold, 21, 58 + v, q, 5, 11, 5)
-      body(
-        'band',
-        staff ? ranks[staff.tier]! : gold,
-        21,
-        70 + v,
-        q,
-        11,
-        19,
-        11,
-        t * 0.7,
-        0,
-        Math.PI / 2,
-        'metal',
-      )
-      body('gem', spell, 21, 70 + v, q, 6, 10, 6, t, 0, 0, 'fire')
+      if (wizard) {
+        body('fork', staff ? ranks[staff.tier]! : '#ece1ff', 21, 55 + v, q, 1, staff?.mods.vitality ? 1.15 : 1, 1, 0, 0, 0, 'metal')
+        if(staff)body(ornament(staff),'#ffffff',21,70+v,q-2,10,12,7,t*.6,0,0,'fire')
+      } else {
+        body('drum', gold, 21, 58 + v, q, 5, 11, 5)
+        body(
+          'band',
+          staff ? ranks[staff.tier]! : gold,
+          21,
+          70 + v,
+          q,
+          11,
+          19,
+          11,
+          t * 0.7,
+          0,
+          Math.PI / 2,
+          'metal',
+        )
+      }
+      body('gem', spell, 21, (wizard ? 75 : 70) + v, q, 6, 10, 6, t, 0, 0, 'fire')
     } else {
       for (const k of [-1, 1]) {
         for (let i = 0; i < 3; i++)
@@ -347,7 +390,8 @@ export function actor(
       body('band', gold, 0, 44, -21, 36, 19, 36, 0, 0, 1.57, 'metal')
     } else {
       body('block', '#283248', -26, 26 + cast * 9, 25, 29, 39, 9, 0, 0, -cast * 0.35)
-      body('gem', gold, -26, 26 + cast * 9, 31, 11, 17, 4)
+      body('buckler','#ffffff',-26,26+cast*9,32,16,21,13,0,0,-cast*.35)
+      body('ivoryCrest','#ffffff',0,55,0,15,14,12)
       body('gem', eye, -26, 26 + cast * 9, 34, 5, 8, 2, 0, 0, 0, 'fire')
       body('drum', gold, 28, 28 + cast * 16, 16, 3, 47, 3)
       body('block', '#86423e', 28, 51 + cast * 16, 16, 28, 18, 20)
@@ -380,6 +424,9 @@ export function actor(
 export function merchant(a: Studio, x: number, y: number, z: number, t: number, near: boolean) {
   const p = a.local(x, y, z)
   const h = near ? 6 : 0
+  p('feathers','#ffffff',-13,79+h,-14,12,17,8,0,.4)
+  p('signet','#ffa951',0,15,41,1.2,1.2,1.2,0,0,0,'metal')
+  for(const side of [-1,1])p('ribbon','#ffd272',side*65,48,-18,13,28,12,0,side*.14,Math.PI,'fire')
   p('robe', '#8a3631', 0, 0, -12, 27, 48, 22)
   p('hood', '#d09052', 0, 35 + h, -9, 21, 28, 19)
   p('spike', '#277675', 0, 70 + h, -20, 31, 30, 20)

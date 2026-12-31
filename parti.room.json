@@ -4,7 +4,7 @@
   "id": "parti-endless-well",
   "name": "无尽之井",
   "cover": "cover.webp",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "穿越三层井下遗迹，在二十二场战斗中迎战十位随机首领中的三位。与同伴用七种元素编织法术，沿途搜罗装备和卷轴。小心，雷电可认不出队友。",
   "packageMode": "blob",
   "entry": { "ui": "index.html", "worker": "room.worker.js" },

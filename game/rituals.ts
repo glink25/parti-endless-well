@@ -90,8 +90,8 @@ export function infall(p: Place, r: number, k: number) {
     const x = Math.sin(theta) * d, z = Math.cos(theta) * d
     const y = 10 + 36 * (1 - u) + .13 * x
     if (w < .2) continue
-    p('gem', i % 3 ? '#b65736' : amber, x, Math.max(6, y), z,
-      w, w * .68, w * (2 + u), theta + 1.77, theta, .14, 'fire')
+    p('ribbon', i % 3 ? '#ac6afa' : '#e9c7ff', x, Math.max(6, y), z,
+      w*2, w*(5+u), w*2, theta+1.57, 0, 1.45, 'fire')
   }
 }
 
@@ -99,6 +99,7 @@ function nova(p: Place, k: number) {
   const flight = clamp((k - .11) / .89)
   const expansion = 1 - (1 - flight) ** 3
   const core = 1 - clamp(flight * 4)
+  if(core>.01)p('spark','#ffffff',0,48,0,113*core,131*core,83*core,k*4,0,-.58,'fire')
   glow(p, amber, 0, 48, 0, 134 * core)
   if (core > 0) p('rock', light, 0, 48, 0, 24 * core, 24 * core, 24 * core, k * 7, k, 0, 'fire')
   for (let i = 0; i < 44; i++) {
@@ -117,6 +118,8 @@ function nova(p: Place, k: number) {
 }
 
 function collapse(p: Place, k: number) {
+  const scale=Math.sin(Math.PI*k)
+  if(scale>.01)for(let i=0;i<6;i++)p('ribbon','#ff336e',0,0,0,47*scale,86*scale,39*scale,i*tau/6-k*4,0,1.32,'fire')
   const split = clamp((k - .28) * 5)
   const pull = clamp((k - .46) / .35)
   const r = 53 * clamp(k * 10) * (1 - split)
@@ -150,6 +153,10 @@ export function scrollRelease(a: Studio, g: Ground, v: Pulse, k: number, visible
     if (target) collapse(a.local(target.x, g(target) + 59, target.y, .67 + k * .48), k)
     else for (let i = 0; i < 4; i++) arc(p, '#ae91c0', v.r * (1 + .25 * k), 6, i * 1.57, 1.13, 3 * (1 - k))
     return
+  }
+  if (v.form === 'balance') {
+    const size = 1.23*Math.sin(Math.PI*k)
+    if(size>.02)p('balanceBeam','#ffffff',0,76,0,size,size,size,0,.38*Math.sin(tau*k),0,'fire')
   }
   if (v.form === 'halve') nova(p, k)
   for (const target of v.targets) {

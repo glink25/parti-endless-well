@@ -18,6 +18,7 @@ export function lightning(a: Studio, g: Ground, f: Effect, age: number) {
     const strike = along(f, (j + roll()) * Math.PI * 2 / (storm ? 3 : 1), f.a.r * (storm ? .32 + roll() * .5 : .15 * roll()))
     const p = a.local(strike.x, g(strike), strike.y)
     const width = storm ? 3 : 5
+    p('spark','#d1eaff',0,14,0,42*strength,39*strength,27*strength,beat,0,-.57,'fire')
     const segment = (u: Node, v: Node, w: number) => {
       const dx = v[0] - u[0], dy = v[1] - u[1], dz = v[2] - u[2]
       const len = Math.hypot(dx, dy, dz)

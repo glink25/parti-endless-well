@@ -28,77 +28,17 @@ export function mote(
   pitch = -0.58,
 ) {
   if (r < 0.12) return
-  const c = colors[key] ?? light
-  switch (key) {
-    case 'F':
-      p('flame', c, x, y, z, r, 2 * r, r, t, 0, pitch, 'fire')
-      p('flame', '#ffcf48', x, y + r * 0.43, z + r * 0.26, 0.68 * r, 1.48 * r, 0.7 * r, t, 0, pitch, 'fire')
-      break
-    case 'W':
-      p('drop', c, x, y, z, r, r * 1.48, r, 0, 0, pitch, 'fire')
-      p(
-        'drop',
-        '#bcffff',
-        x - r * 0.27,
-        y + r * 0.55,
-        z + r * 0.43,
-        0.36 * r,
-        0.72 * r,
-        0.35 * r,
-        0,
-        0,
-        pitch,
-        'fire',
-      )
-      break
-    case 'I':
-      p('prism', '#5bc7ff', x, y, z, r, 2.8 * r, r, 0, t, pitch, 'fire')
-      p(
-        'prism',
-        '#edffff',
-        x + r * 0.28,
-        y + r * 0.57,
-        z + r * 0.42,
-        r * 0.45,
-        r * 2.33,
-        r * 0.45,
-        0,
-        t,
-        pitch,
-        'fire',
-      )
-      break
-    case 'T':
-      p('bolt', c, x, y, z, r, r, r, 0, 0.32 * Math.sin(t), -0.75, 'fire')
-      p(
-        'bolt',
-        light,
-        x,
-        y + 0.2 * r,
-        z + 0.19 * r,
-        r * 0.54,
-        r * 0.74,
-        r,
-        0,
-        0.32 * Math.sin(t),
-        -0.75,
-        'fire',
-      )
-      break
-    case 'R':
-      p('rock', c, x, y, z, r, r * 0.92, r, t, t * 1.75, 0, 'fire')
-      p('rock', '#774635', x, y + r * 0.27, z, r * 1.03, r * 0.92, r * 1.04, t, t * 1.75)
-      break
-    case 'L':
-      p('leaf', c, x, y, z, r, 1.95 * r, 0.45 * r, 0, t, pitch, 'fire')
-      p('leaf', '#fcffb0', x, y + r * 0.25, z + r * 0.28, r * 0.2, 1.7 * r, 0.27 * r, 0, t, pitch, 'fire')
-      break
-    case 'S':
-      p('tile', c, x, y, z, r, 0.35 * r, r, t, 0, 0, 'fire')
-      p('tile', '#966233', x, y + 0.22 * r, z, r * 0.69, 0.27 * r, r * 0.69, t, 0, 0, 'fire')
-      break
-    default:
-      p('gem', c, x, y, z, r, 1.8 * r, r, t, 0, pitch, 'fire')
+  // One baked coloured silhouette per mote. Keep the size in world units
+  // even when composing multiple elements in a projectile trail.
+  switch(key){
+    case 'F':p('flare','#ffffff',x,y-r*.58,z,r*5,r*3.4,r*4,t,0,pitch,'fire');break
+    case 'W':p('curl','#ffffff',x,y-r*.56,z,r*3.5,r*2.8,r*3.6,t,0,pitch,'fire');break
+    case 'I':p('splinter','#ffffff',x,y,z,r*3.7,r*2.8,r*3.6,0,t,pitch,'fire');break
+    case 'T':p('arcBolt','#ffffff',x,y,z,r*1.5,r*2,r,0,.32*Math.sin(t),-.75,'fire');break
+    case 'R':p('basalt','#ffffff',x,y,z,r,r,r,t,t*1.75,0,'fire');break
+    case 'L':p('petal','#ffffff',x,y,z,r*2,r*1.95,r*2,0,t,pitch,'fire');break
+    case 'S':p('buckler','#ffdd91',x,y,z,r,r,r,t,0,-.53,'fire');break
+    default:p('spark',light,x,y,z,r,r*1.8,r,t,0,pitch,'fire')
   }
 }
 
@@ -197,34 +137,7 @@ export function stream(a: Studio, g: Ground, f: Effect, key: string, t: number) 
           p = a.local(q.x, g(q), q.y, Math.PI / 2 - phi)
         const width = (7 + Math.sin(k * Math.PI) * 8) * (1 - k ** 4),
           h = 19 + k * k * 27
-        p(
-          'halo',
-          k < 0.55 ? '#ff9223' : '#ff4015',
-          0,
-          h,
-          0,
-          width * 2.3,
-          width * 4.1,
-          1,
-          0,
-          .14 * Math.sin(t * 9 + j),
-          1.4 - k * .38,
-          'plume',
-        )
-        p(
-          'halo',
-          k < 0.26 ? '#fff7a4' : k < 0.61 ? '#ffac20' : '#ff5527',
-          0,
-          h,
-          0,
-          width * 1.3,
-          width * 3,
-          width * 0.8,
-          0,
-          0.24 * Math.sin(i + t),
-          1.4 - k * 0.65,
-          'plume',
-        )
+        p('flare','#ffffff',0,h,-width*1.8,width*4.7,width*5.8,width*4,0,.25*Math.sin(i+t),1.45-k*.55,'fire')
         if (i % 2 === 0) glow(p, '#ff5211', 0, h, 0, width * 3)
       }
   }

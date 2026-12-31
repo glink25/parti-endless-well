@@ -1,3 +1,4 @@
+import { forestMeshes } from './forestMeshes'
 import { flux } from './flux'
 import { surface, type Coat } from './surfaces'
 import * as T from 'three'
@@ -42,6 +43,7 @@ bolt.lineTo(1, 0.28)
 bolt.lineTo(0.13, 0.28)
 bolt.closePath()
 const shapes = {
+  ...forestMeshes,
   facet: profile([[0, -1], [.85, -.9], [1, .1], [.72, .9], [0, 1]], 5).rotateX(Math.PI / 2),
   bolt: new T.ExtrudeGeometry(bolt, { depth: 0.38, bevelEnabled: false }).translate(0, 0, -0.19),
   flame,
@@ -164,6 +166,19 @@ const coats = {
   chill: { stone: surface(false, 'chill'), metal: surface(true, 'chill') },
   frozen: { stone: surface(false, 'frozen'), metal: surface(true, 'frozen') },
 }
+// Flat shading derives face normals from screen derivatives. The baked palette
+// multiplies the instance tint, including the wet and frozen surface variants.
+const painted = new Map<T.Material, T.Material>()
+function withPalette(base: T.Material) {
+  let mat = painted.get(base)
+  if (!mat) {
+    mat = base.clone()
+    mat.onBeforeCompile = base.onBeforeCompile
+    mat.vertexColors = true
+    painted.set(base, mat)
+  }
+  return mat
+}
 export class Studio {
   constructor(private readonly dynamic = false) {}
   coat: Coat = 'base'
@@ -191,7 +206,7 @@ export class Studio {
     const key = shape + paint + (solid ? this.coat : '')
     let m = this.batches.get(key)
     if (!m || m.count === m.instanceMatrix.count) {
-      const next = new T.InstancedMesh(shapes[shape], material, m ? m.count * 2 : 64)
+      const next = new T.InstancedMesh(shapes[shape], shape in forestMeshes ? withPalette(material) : material, m ? m.count * 2 : 64)
       next.count = 0
       next.castShadow = next.receiveShadow = paint === 'stone' || paint === 'metal'
       next.frustumCulled = !this.dynamic

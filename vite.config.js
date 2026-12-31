@@ -1,3 +1,4 @@
+import { forestMeshes } from './scripts/forest.mjs'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
@@ -6,11 +7,13 @@ import { normalizeWorker, verify, zipRoom } from './scripts/room.mjs'
 
 const manifest = 'parti.room.json'
 const room = JSON.parse(readFileSync(manifest))
+const previewRegion = Number(process.env.ART_PREVIEW ?? (process.env.FOREST_PREVIEW === '1' ? 0 : -1))
+if (!Number.isInteger(previewRegion) || previewRegion < -1 || previewRegion > 4) throw Error('ART_PREVIEW 应为 0–4')
 const sdk = '@parti/worker-sdk'
 
 export default {
   base: './',
-  define: { 'import.meta.env.VITE_I18N_WARN': JSON.stringify(String(process.argv.includes('--watch'))) },
+  define: { __FOREST_MESHES__: JSON.stringify(forestMeshes()), 'import.meta.env.VITE_I18N_WARN': JSON.stringify(String(process.argv.includes('--watch'))) },
   build: { target: 'es2022', assetsInlineLimit: 0, emptyOutDir: true },
   plugins: [
     room.packageMode === 'blob' && viteSingleFile(),
@@ -25,7 +28,7 @@ export default {
         this.emitFile({ type: 'asset', fileName: manifest, source })
         const worker = await build({
           entryPoints: ['game/worker.ts'],
-          define: { __FOREST_PREVIEW__: JSON.stringify(process.env.FOREST_PREVIEW === '1') },
+          define: { __ART_PREVIEW__: JSON.stringify(previewRegion) },
           bundle: true, write: false, metafile: true,
           format: 'esm', target: 'es2022', external: [sdk], minifyWhitespace: true,
         })

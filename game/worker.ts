@@ -1,4 +1,4 @@
-declare const __FOREST_PREVIEW__: boolean
+declare const __ART_PREVIEW__: number
 import { defineRoom, type RoomContext, type RoomPlayer } from '@parti/worker-sdk'
 import { celebrate, reveal, showing, roster } from './reveal'
 import { point, dir, type Mage, type Pt, type Actions } from './shared'
@@ -144,7 +144,9 @@ export default defineRoom({
       for (const p of Object.values(s.party))
         s.party[p.id] = { ...mage({ ...p, role: 'player' }), online: p.online }
       s.mode = 'play'
-      s.seed = typeof __FOREST_PREVIEW__ !== 'undefined' && __FOREST_PREVIEW__ ? 77 : Math.floor(c.random() * 2147483647)
+      const preview = typeof __ART_PREVIEW__ === 'number' ? __ART_PREVIEW__ : -1
+      // Seed 0 offers a staff, a ring and the wind robe together in training.
+      s.seed = preview >= 0 && payload === 'training' ? 0 : preview === 0 ? 77 : Math.floor(c.random() * 2147483647)
       s.level = 0
       delete s.previous
       delete s.refresh
@@ -154,7 +156,7 @@ export default defineRoom({
       s.monsters = []
       delete s.weather
       delete s.triggers
-      if (payload === 'training') prepareTraining(s)
+      if (payload === 'training') prepareTraining(s, preview)
       else {
         stage(s)
         reveal(s, c.now())

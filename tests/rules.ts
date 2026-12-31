@@ -1,3 +1,4 @@
+import './forest'
 import './i18n'
 import { windup, shieldBody, synthesisRate, kindle, elementalLayers, sustainedMaterial, seamless } from '../game/timbres'
 import { spells, bosses as bossVoices, maps } from '../game/soundDesign'
@@ -611,6 +612,21 @@ console.log('WASD direction and full route projection across seven rooms and thr
 
 import { bestiary } from '../game/bestiary'
 import { prepareTraining } from '../game/expedition'
+{
+  const preview = run(1, 0)
+  prepareTraining(preview, 0)
+  for(let region=0;region<5;region++){
+    const state=run(1,0)
+    prepareTraining(state,region)
+    assert.equal(state.training!.region,region)
+    const models=state.units.filter(u=>u.kind==='dummy').map(u=>u.model)
+    assert.equal(new Set(models).size,3)
+    assert.ok(models.every(Boolean))
+  }
+  assert.equal(preview.training!.region, 0)
+  assert.deepEqual(preview.units.filter(u => u.kind === 'dummy').map(u => u.model), ['mushroom', 'hornKing', 'thornCub'])
+  assert.deepEqual(preview.stock.slice(0, 3).map(i => i.slot), ['staff', 'ring', 'robe'])
+}
 import { die } from '../game/battle'
 {
   const practice = run(4)

@@ -1,6 +1,6 @@
 # 无尽之井 | Endless Well
 
-0.6.1 三层远征，1–4 人合作施法远征。使用 Parti 独立房间模板，客户端使用 Three.js 透视场景，模型在本地生成。Canvas 负责头顶信息、伤害数字和小地图。规则基线见 [gameplay.md](gameplay.md)。
+0.6.2 三层远征，1–4 人合作施法远征。使用 Parti 独立房间模板，客户端使用 Three.js 透视场景，模型在本地生成。Canvas 负责头顶信息、伤害数字和小地图。规则基线见 [gameplay.md](gameplay.md)。
 
 ## 文案
 
